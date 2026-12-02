@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>のばら薬局 在庫ボイスアシスタント</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", Roboto, sans-serif;
+      background-color: #f4f7f6;
+      color: #333;
+      margin: 0;
+      padding: 14px;
+      text-align: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .header {
+      background: #0d6efd;
+      color: white;
+      padding: 12px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+    .header h1 { margin: 0; font-size: 1.2rem; }
+    .mode-badge {
+      display: inline-block;
+      background: #ffc107;
+      color: #000;
+      font-weight: bold;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      margin-bottom: 8px;
+    }
+    .mic-btn {
+      width: 135px;
+      height: 135px;
+      border-radius: 50%;
+      border: none;
+      background: #dc3545;
+      color: white;
+      font-size: 1.05rem;
+      font-weight: bold;
+      box-shadow: 0 4px 14px rgba(220,53,69,0.45);
+      cursor: pointer;
+      margin: 8px auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .mic-btn.listening {
+      background: #198754;
+      box-shadow: 0 4px 16px rgba(25,135,84,0.5);
+      animation: pulse 1.2s infinite;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.07); }
+      100% { transform: scale(1); }
+    }
+    .timer-bar {
+      font-size: 0.85rem;
+      color: #198754;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .status-text {
+      font-size: 1.05rem;
+      font-weight: bold;
+      color: #222;
+      background: #fff;
+      padding: 12px;
+      border-radius: 8px;
+      margin: 8px 0 12px;
+      border: 2px solid #0d6efd;
+      line-height: 1.5;
+    }
+    .control-btns {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-sub {
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-stop { background: #6c757d; color: white; }
+    .btn-add  { background: #0dcaf0; color: #000; }
+    .btn-url  { background: #e9ecef; color: #333; }
+    .url-box {
+      display: none;
+      background: #fff3cd;
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      border: 1px solid #ffecb5;
+    }
+    .url-box input {
+      width: 90%;
+      padding: 8px;
+      margin: 6px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+      text-align: left;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      border-left: 6px solid #0d6efd;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 0.8rem;
+      border-radius: 6px;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    .badge-generic { background: #e0f2fe; color: #0369a1; }
+    .badge-brand { background: #fef3c7; color: #b45309; }
+    .drug-name { font-size: 1.15rem; font-weight: bold; margin: 4px 0; }
+    .tana-box {
+      background: #f8f9fa;
+      padding: 8px;
+      border-radius: 8px;
+      margin-top: 6px;
+      font-size: 1.25rem;
+      font-weight: bold;
+      color: #d63384;
+    }
+    .pair-info {
+      margin-top: 6px;
+      font-size: 0.9rem;
+      color: #198754;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <h1>💊 在庫・棚位置 ボイスアシスタント</h1>
+  </div>
+
+  <div id="modeBadge" class="mode-badge">モード：連続ピッキング検索</div>
+  <div id="timerDisplay" class="timer-bar">連続待機中（残り 120秒）</div>
+
+  <button id="micBtn" class="mic-btn" onclick="manualMicToggle(event)">
+    <span style="font-size:2.2rem;">🎤</span>
+    <span id="micLabel">タップして開始</span>
+  </button>
+
+  <div id="status" class="status-text">上の赤いマイクボタンをタップして、薬の名前をお話しください。</div>
+
+  <div class="control-btns">
+    <button class="btn-sub btn-add" onclick="triggerAddMode(event)">＋ 新規薬品を登録</button>
+    <button class="btn-sub btn-stop" onclick="stopPickingSession(null, event)">⏹ ピッキング終了</button>
+    <button class="btn-sub btn-url" onclick="toggleUrlBox()">⚙ GAS接続先設定</button>
+  </div>
+
+  <div id="urlBox" class="url-box">
+    <div style="font-size:0.85rem; font-weight:bold;">Google Apps Script ウェブアプリURL</div>
+    <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/xxxx/exec">
+    <br>
+    <button class="btn-sub" style="background:#0d6efd; color:white;" onclick="saveGasUrl()">URLを保存</button>
+  </div>
+
+  <div id="resultsArea"></div>
+
+  <script>
+    // ★ここにGASのウェブアプリURLを貼り付けておくと初期設定不要になります
+    const DEFAULT_GAS_URL = 'ここにGASのURLを貼り付け';
+
+    function getGasUrl() {
+      const saved = localStorage.getItem('nobara_gas_url');
+      if (saved && saved.startsWith('http')) return saved;
+      if (DEFAULT_GAS_URL && DEFAULT_GAS_URL.startsWith('http')) return DEFAULT_GAS_URL;
+      return '';
+    }
+
+    function toggleUrlBox() {
+      const box = document.getElementById('urlBox');
+      box.style.display = box.style.display === 'block' ? 'none' : 'block';
+      document.getElementById('gasUrlInput').value = getGasUrl();
+    }
+
+    function saveGasUrl() {
+      const val = document.getElementById('gasUrlInput').value.trim();
+      if (val.startsWith('http')) {
+        localStorage.setItem('nobara_gas_url', val);
+        document.getElementById('urlBox').style.display = 'none';
+        setStatus('GASの接続先URLを保存しました。赤いマイクボタンを押して開始してください。');
+      } else {
+        alert('https:// から始まる正しいURLを入力してください。');
+      }
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let isListening = false;
+    let isSpeaking = false;
+    let keepAliveActive = false;
+    let idleDeadline = Date.now() + 120000;
+
+    let preferredVoice = null;
+    function loadVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window

@@ -5,61 +5,89 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>のばら薬局 在庫ボイスアシスタント</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", Roboto, sans-serif;
-      background-color: #f4f7f6;
-      color: #333;
+      background-color: #f0f4f8;
+      color: #222;
       margin: 0;
-      padding: 14px;
-      text-align: center;
-      min-height: 100vh;
-      box-sizing: border-box;
+      padding: 10px;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
     .header {
       background: #0d6efd;
       color: white;
-      padding: 12px;
-      border-radius: 12px;
-      margin-bottom: 12px;
-    }
-    .header h1 { margin: 0; font-size: 1.2rem; }
-    .url-box {
-      background: #fff3cd;
-      padding: 12px;
+      padding: 8px 14px;
       border-radius: 10px;
-      margin-bottom: 12px;
-      border: 2px solid #ffc107;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
     }
-    .url-box input {
-      width: 92%;
-      padding: 10px;
-      margin: 8px 0;
-      border: 1px solid #999;
-      border-radius: 6px;
-      font-size: 0.95rem;
-    }
+    .header h1 { margin: 0; font-size: 1.05rem; }
     .mode-badge {
-      display: inline-block;
       background: #ffc107;
       color: #000;
       font-weight: bold;
-      padding: 4px 12px;
-      border-radius: 20px;
+      padding: 3px 10px;
+      border-radius: 14px;
+      font-size: 0.8rem;
+    }
+    .url-box {
+      display: none;
+      background: #fff3cd;
+      padding: 10px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      border: 2px solid #ffc107;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .url-box input {
+      width: 65%;
+      padding: 8px;
+      border: 1px solid #999;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+    .main-container {
+      display: flex;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+    }
+    .left-panel {
+      width: 340px;
+      flex-shrink: 0;
+      background: #fff;
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+    .timer-bar {
       font-size: 0.85rem;
-      margin-bottom: 8px;
+      color: #198754;
+      font-weight: bold;
     }
     .mic-btn {
-      width: 140px;
-      height: 140px;
+      width: 115px;
+      height: 115px;
       border-radius: 50%;
       border: none;
       background: #dc3545;
       color: white;
-      font-size: 1.1rem;
+      font-size: 0.95rem;
       font-weight: bold;
-      box-shadow: 0 4px 14px rgba(220,53,69,0.45);
+      box-shadow: 0 4px 12px rgba(220,53,69,0.4);
       cursor: pointer;
-      margin: 8px auto;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -67,116 +95,165 @@
     }
     .mic-btn.listening {
       background: #198754;
-      box-shadow: 0 4px 16px rgba(25,135,84,0.5);
-      animation: pulse 1.2s infinite;
+      box-shadow: 0 4px 14px rgba(25,135,84,0.5);
+      animation: pulse 1s infinite;
     }
     @keyframes pulse {
       0% { transform: scale(1); }
-      50% { transform: scale(1.07); }
+      50% { transform: scale(1.06); }
       100% { transform: scale(1); }
     }
-    .timer-bar {
-      font-size: 0.85rem;
-      color: #198754;
-      font-weight: bold;
-      margin-bottom: 4px;
-    }
     .status-text {
-      font-size: 1.05rem;
+      width: 100%;
+      font-size: 0.92rem;
       font-weight: bold;
       color: #222;
-      background: #fff;
-      padding: 12px;
+      background: #f8f9fa;
+      padding: 10px;
       border-radius: 8px;
-      margin: 8px 0 12px;
-      border: 2px solid #0d6efd;
-      line-height: 1.5;
+      border: 1.5px solid #0d6efd;
+      line-height: 1.4;
+      text-align: left;
+      min-height: 64px;
     }
     .control-btns {
-      display: flex;
-      justify-content: center;
-      gap: 8px;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
     }
     .btn-sub {
-      padding: 10px 14px;
-      font-size: 0.9rem;
+      padding: 10px 6px;
+      font-size: 0.85rem;
       border: none;
       border-radius: 8px;
       font-weight: bold;
       cursor: pointer;
     }
-    .btn-stop { background: #6c757d; color: white; }
-    .btn-add  { background: #0dcaf0; color: #000; }
-    .btn-url  { background: #e9ecef; color: #333; }
+    .btn-add   { background: #0dcaf0; color: #000; }
+    .btn-tana  { background: #ffc107; color: #000; }
+    .btn-stop  { background: #6c757d; color: white; grid-column: span 2; }
+
+    .right-panel {
+      flex: 1;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 8px;
+    }
     .card {
       background: white;
-      border-radius: 12px;
-      padding: 14px;
-      margin-bottom: 10px;
+      border-radius: 10px;
+      padding: 8px 10px;
       text-align: left;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-      border-left: 6px solid #0d6efd;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      border-left: 5px solid #0d6efd;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2px;
     }
     .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      font-size: 0.8rem;
-      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 0.72rem;
+      border-radius: 4px;
       font-weight: bold;
-      margin-bottom: 4px;
     }
     .badge-generic { background: #e0f2fe; color: #0369a1; }
     .badge-brand { background: #fef3c7; color: #b45309; }
-    .drug-name { font-size: 1.15rem; font-weight: bold; margin: 4px 0; }
-    .tana-box {
-      background: #f8f9fa;
-      padding: 8px;
-      border-radius: 8px;
-      margin-top: 6px;
-      font-size: 1.25rem;
+    .meta-info {
+      font-size: 0.75rem;
+      color: #666;
+    }
+    .drug-name {
+      font-size: 0.98rem;
       font-weight: bold;
-      color: #d63384;
+      margin: 2px 0 4px;
+      line-height: 1.25;
+      color: #111;
+    }
+    .tana-box {
+      background: #fff0f6;
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 1.05rem;
+      font-weight: bold;
+      color: #c2255c;
+      display: flex;
+      justify-content: space-between;
     }
     .pair-info {
-      margin-top: 6px;
-      font-size: 0.9rem;
+      margin-top: 4px;
+      font-size: 0.76rem;
       color: #198754;
       font-weight: bold;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .empty-guide {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #777;
+      font-size: 1rem;
+      background: rgba(255,255,255,0.6);
+      border-radius: 12px;
+      border: 2px dashed #cbd5e1;
+    }
+
+    @media (max-width: 720px) {
+      body { height: auto; overflow: auto; }
+      .main-container { flex-direction: column; }
+      .left-panel { width: 100%; gap: 10px; }
     }
   </style>
 </head>
 <body>
 
   <div class="header">
-    <h1>💊 在庫・棚位置 ボイスアシスタント</h1>
+    <h1>💊 のばら薬局 在庫ボイスアシスタント</h1>
+    <div id="modeBadge" class="mode-badge">モード：5秒スポット検索</div>
   </div>
 
   <div id="urlBox" class="url-box">
-    <div style="font-size:0.9rem; font-weight:bold; color:#856404;">① 最初にGASのウェブアプリURLを貼り付けて保存</div>
+    <span style="font-size:0.85rem; font-weight:bold; color:#856404;">GAS接続先URL：</span>
     <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/xxxx/exec">
-    <br>
-    <button type="button" class="btn-sub" style="background:#0d6efd; color:white; width:60%;" onclick="saveGasUrl()">URLを保存する</button>
+    <button type="button" class="btn-sub" style="background:#0d6efd; color:white; padding:8px 14px;" onclick="saveGasUrl()">保存</button>
   </div>
 
-  <div id="modeBadge" class="mode-badge">モード：連続ピッキング検索</div>
-  <div id="timerDisplay" class="timer-bar">待機前（赤いマイクボタンをタップで開始）</div>
+  <div class="main-container">
+    <div class="left-panel">
+      <div id="timerDisplay" class="timer-bar">待機中（タップで5秒間聞き取り）</div>
 
-  <button type="button" id="micBtn" class="mic-btn" onclick="manualMicToggle()">
-    <span style="font-size:2.2rem;">🎤</span>
-    <span id="micLabel">タップして開始</span>
-  </button>
+      <button type="button" id="micBtn" class="mic-btn" onclick="startFiveSecListen()">
+        <span style="font-size:2rem;">🎤</span>
+        <span id="micLabel">タップして話す</span>
+      </button>
 
-  <div id="status" class="status-text">上の赤いマイクボタンをタップして、薬の名前をお話しください。</div>
+      <div id="status" class="status-text">赤いマイクボタンを押すと5秒間聞き取ります。</div>
 
-  <div class="control-btns">
-    <button type="button" class="btn-sub btn-add" onclick="triggerAddMode()">＋ 新規薬品を登録</button>
-    <button type="button" class="btn-sub btn-stop" onclick="stopPickingSession()">⏹ ピッキング終了</button>
-    <button type="button" class="btn-sub btn-url" onclick="toggleUrlBox()">⚙ URL変更</button>
+      <div class="control-btns">
+        <button type="button" class="btn-sub btn-add" onclick="triggerAddMode()">＋ 新規薬品を登録</button>
+        <button type="button" class="btn-sub btn-tana" onclick="triggerUpdateTanaMode()">✎ 棚番変更</button>
+        <button type="button" class="btn-sub btn-stop" onclick="resetToSearchMode()">⏹ 中止・リセット</button>
+      </div>
+    </div>
+
+    <div class="right-panel" id="rightPanel">
+      <div id="resultsArea" class="results-grid"></div>
+      <div id="emptyGuide" class="empty-guide">ここに検索結果の棚位置が一覧表示されます</div>
+    </div>
   </div>
-
-  <div id="resultsArea"></div>
 
   <script>
     window.onerror = function(msg, url, line) {
@@ -190,18 +267,12 @@
       return saved.indexOf('http') === 0 ? saved : '';
     }
 
-    function toggleUrlBox() {
-      var box = document.getElementById('urlBox');
-      box.style.display = (box.style.display === 'none') ? 'block' : 'none';
-      document.getElementById('gasUrlInput').value = getGasUrl();
-    }
-
     function saveGasUrl() {
       var val = document.getElementById('gasUrlInput').value.trim();
       if (val.indexOf('http') === 0) {
         try { localStorage.setItem('nobara_gas_url', val); } catch (e) {}
         document.getElementById('urlBox').style.display = 'none';
-        setStatus('URLを保存しました！上の赤いマイクボタンをタップして薬品名を話してください。');
+        setStatus('接続設定を保存しました。赤いマイクボタンを押して薬品名を話してください。');
       } else {
         alert('https:// から始まる正しいGASのURLを入力してください。');
       }
@@ -211,8 +282,9 @@
     var recognition = null;
     var isListening = false;
     var isSpeaking = false;
-    var keepAliveActive = false;
-    var idleDeadline = Date.now() + 120000;
+    var listenTimer = null;
+    var countdownInterval = null;
+    var listenDeadline = 0;
     var preferredVoice = null;
 
     function loadVoices() {
@@ -240,23 +312,6 @@
 
     var dialogState = { mode: 'SEARCH', step: 0, data: {} };
 
-    setInterval(function() {
-      if (!keepAliveActive) {
-        document.getElementById('timerDisplay').innerText = '待機前（上のマイクボタンをタップで開始）';
-        return;
-      }
-      var remain = Math.max(0, Math.ceil((idleDeadline - Date.now()) / 1000));
-      document.getElementById('timerDisplay').innerText = '連続ヒアリング待機中（残り ' + remain + '秒）';
-
-      if (remain <= 0) {
-        stopPickingSession('2分間入力がなかったため、音声待機を終了しました。');
-        return;
-      }
-      if (!isSpeaking && !isListening && recognition) {
-        try { recognition.start(); } catch (e) {}
-      }
-    }, 1000);
-
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
       recognition.lang = 'ja-JP';
@@ -270,54 +325,53 @@
       };
 
       recognition.onresult = function(event) {
+        clearFiveSecTimers();
         var transcript = event.results[0][0].transcript.trim();
-        idleDeadline = Date.now() + 120000;
         processVoiceCommand(transcript);
       };
 
       recognition.onerror = function(event) {
+        clearFiveSecTimers();
         isListening = false;
         document.getElementById('micBtn').classList.remove('listening');
         document.getElementById('micLabel').innerText = 'タップして話す';
         if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-          keepAliveActive = false;
-          setStatus('⚠️ ブラウザのマイク許可がオフです。アドレスバー左のマークからマイクを許可してください。');
+          setStatus('⚠️ ブラウザのマイク許可をオンにしてください。');
+        } else if (event.error === 'no-speech') {
+          setStatus('音声が聞き取れませんでした。もう一度マイクを押してください。');
         }
       };
 
       recognition.onend = function() {
+        clearFiveSecTimers();
         isListening = false;
         document.getElementById('micBtn').classList.remove('listening');
-        document.getElementById('micLabel').innerText = '待機中';
-        if (keepAliveActive && !isSpeaking && Date.now() < idleDeadline) {
-          setTimeout(function() {
-            try { recognition.start(); } catch (e) {}
-          }, 350);
-        }
+        document.getElementById('micLabel').innerText = 'タップして話す';
+        document.getElementById('timerDisplay').innerText = '待機中（タップで5秒間聞き取り）';
       };
     } else {
-      setStatus('⚠️ このブラウザは音声認識非対応です。Chromeで開いてください。');
+      setStatus('⚠️ Chromeブラウザで開いてください。');
     }
 
     window.onload = function() {
       loadVoices();
-      var savedUrl = getGasUrl();
-      if (savedUrl) {
-        document.getElementById('gasUrlInput').value = savedUrl;
-        document.getElementById('urlBox').style.display = 'none';
-      } else {
+      if (!getGasUrl()) {
         document.getElementById('urlBox').style.display = 'block';
+        setStatus('最初に上の枠にGASのURLを貼り付けて「保存」を押してください。');
       }
     };
 
-    function manualMicToggle() {
+    function clearFiveSecTimers() {
+      if (listenTimer) { clearTimeout(listenTimer); listenTimer = null; }
+      if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+    }
+
+    function startFiveSecListen() {
       if (!getGasUrl()) {
         document.getElementById('urlBox').style.display = 'block';
-        setStatus('先に上の黄色い枠にGASのURLを貼り付けて「URLを保存する」を押してください。');
         return;
       }
-      keepAliveActive = true;
-      idleDeadline = Date.now() + 120000;
+      clearFiveSecTimers();
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         var dummy = new SpeechSynthesisUtterance('');
@@ -325,70 +379,81 @@
       }
       isSpeaking = false;
 
-      if (recognition && !isListening) {
+      if (recognition) {
+        if (isListening) {
+          try { recognition.stop(); } catch (e) {}
+          return;
+        }
         try {
           recognition.start();
-          setStatus('聞き取り中です。薬の名前をお話しください。');
+          listenDeadline = Date.now() + 5000;
+          setStatus('聞き取り中（5秒以内にお話しください）...');
+
+          countdownInterval = setInterval(function() {
+            var sec = Math.max(0, Math.ceil((listenDeadline - Date.now()) / 1000));
+            document.getElementById('timerDisplay').innerText = '🎤 聞き取り中（残り ' + sec + '秒）';
+          }, 250);
+
+          listenTimer = setTimeout(function() {
+            if (isListening && recognition) {
+              try { recognition.stop(); } catch (e) {}
+              setStatus('5秒経過しました。検索する場合は再度マイクをタップしてください。');
+            }
+          }, 5000);
         } catch (err) {
           setStatus('マイク起動エラー: ' + err.message);
         }
       }
     }
 
-    function stopPickingSession(customMsg) {
-      keepAliveActive = false;
+    function resetToSearchMode() {
+      clearFiveSecTimers();
       dialogState = { mode: 'SEARCH', step: 0, data: {} };
-      updateModeBadge('モード：終了');
+      updateModeBadge('モード：5秒スポット検索');
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       if (recognition && isListening) {
         try { recognition.stop(); } catch (err) {}
       }
-      var msg = customMsg || 'お疲れ様でした。ピッキングを終了します。';
-      setStatus(msg);
-      speakText(msg, false);
+      setStatus('リセットしました。赤いマイクボタンを押して薬品名を話してください。');
     }
 
     function triggerAddMode() {
       if (!getGasUrl()) {
         document.getElementById('urlBox').style.display = 'block';
-        setStatus('先に上の黄色い枠にGASのURLを保存してください。');
         return;
       }
-      keepAliveActive = true;
-      idleDeadline = Date.now() + 120000;
+      clearFiveSecTimers();
       startAddDrugFlow();
+    }
+
+    function triggerUpdateTanaMode() {
+      if (!getGasUrl()) {
+        document.getElementById('urlBox').style.display = 'block';
+        return;
+      }
+      clearFiveSecTimers();
+      startUpdateTanaFlow('');
     }
 
     function callGasApi(paramsObj, callback) {
       var baseUrl = getGasUrl();
-      if (!baseUrl) {
-        setStatus('GASのURLが未設定です。');
-        return;
-      }
       var query = new URLSearchParams(paramsObj).toString();
       fetch(baseUrl + '?' + query)
         .then(function(res) {
           if (!res.ok) throw new Error('HTTPエラー: ' + res.status);
           return res.json();
         })
-        .then(function(data) {
-          callback(null, data);
-        })
-        .catch(function(err) {
-          callback(err, null);
-        });
+        .then(function(data) { callback(null, data); })
+        .catch(function(err) { callback(err, null); });
     }
 
     function processVoiceCommand(text) {
-      if (/ピッキング終了|終了です|おわりです|終わりです/.test(text)) {
-        stopPickingSession();
-        return;
-      }
       if (/キャンセル|やめます|戻ります/.test(text) && dialogState.mode !== 'SEARCH') {
         dialogState = { mode: 'SEARCH', step: 0, data: {} };
-        updateModeBadge('モード：連続ピッキング検索');
-        var msg = '操作をキャンセルしました。薬品名をお話しください。';
+        updateModeBadge('モード：5秒スポット検索');
+        var msg = '操作をキャンセルしました。';
         setStatus(msg);
-        speakText(msg, true);
+        speakText(msg, false);
         return;
       }
       if (dialogState.mode === 'ADD_DRUG') {
@@ -415,14 +480,14 @@
           return;
         }
         renderSearchResults(res);
-        speakText(res.speech, true);
+        speakText(res.speech, false);
       });
     }
 
     function startAddDrugFlow() {
       dialogState = { mode: 'ADD_DRUG', step: 1, data: {} };
-      updateModeBadge('モード：新規薬品の音声登録');
-      var intro = '新しい薬を登録します。1、薬品名、2、メーカー名、3、使用区分、4、棚名、5、棚番の順にお聞きします。まず1つ目、新しい薬の名前をお話しください。';
+      updateModeBadge('モード：新規薬品登録');
+      var intro = '新しい薬を登録します。1つ目、新しい薬の名前をお話しください。';
       setStatus(intro);
       speakText(intro, true);
     }
@@ -434,13 +499,13 @@
       if (s === 1) {
         d.name = text;
         dialogState.step = 2;
-        var msg = '薬品名は、' + text + '、ですね。2つ目、メーカー名をお話しください。分からなければ、なし、と言ってください。';
+        var msg = '薬品名は、' + text + '。2つ目、メーカー名をお話しください。無ければ、なし、と言ってください。';
         setStatus(msg);
         speakText(msg, true);
       } else if (s === 2) {
         d.maker = (text === 'なし' || text === '無し') ? '' : text;
         dialogState.step = 3;
-        var msg3 = '3つ目、使用区分は、内服、外用、その他、のどれですか？';
+        var msg3 = '3つ目、区分は、内服、外用、その他、のどれですか？';
         setStatus(msg3);
         speakText(msg3, true);
       } else if (s === 3) {
@@ -448,19 +513,19 @@
         else if (/他|その/.test(text)) d.usage = '他';
         else d.usage = '内';
         dialogState.step = 4;
-        var msg4 = '区分は、' + d.usage + '、ですね。4つ目、登録する棚名をお話しください。';
+        var msg4 = '区分は、' + d.usage + '。4つ目、登録する棚名をお話しください。';
         setStatus(msg4);
         speakText(msg4, true);
       } else if (s === 4) {
         d.tanaName = text.replace(/棚/g, '').trim() || text;
         dialogState.step = 5;
-        var msg5 = '棚名は、' + d.tanaName + '、ですね。最後5つ目、棚番をお話しください。無ければ、なし、と言ってください。';
+        var msg5 = '棚名は、' + d.tanaName + '。5つ目、棚番をお話しください。無ければ、なし、と言ってください。';
         setStatus(msg5);
         speakText(msg5, true);
       } else if (s === 5) {
         d.tanaNum = text;
         dialogState.step = 6;
-        var confirmMsg = '確認します。薬品名、' + d.name + '。メーカー、' + (d.maker || 'なし') + '。区分、' + d.usage + '。棚名、' + d.tanaName + '。棚番、' + d.tanaNum + '。登録してよろしいですか？はい、か、いいえ、でお答えください。';
+        var confirmMsg = '確認します。' + d.name + '、棚、' + d.tanaName + 'の' + d.tanaNum + '。登録してよろしいですか？はい、か、いいえ、でお答えください。';
         setStatus(confirmMsg);
         speakText(confirmMsg, true);
       } else if (s === 6) {
@@ -474,49 +539,46 @@
             tanaName: d.tanaName,
             tanaNum: d.tanaNum
           }, function(err, res) {
-            if (err) {
-              setStatus('登録エラー: ' + err.message);
-              return;
-            }
+            if (err) { setStatus('登録エラー: ' + err.message); return; }
             dialogState = { mode: 'SEARCH', step: 0, data: {} };
-            updateModeBadge('モード：連続ピッキング検索');
+            updateModeBadge('モード：5秒スポット検索');
             setStatus(res.speech);
-            speakText(res.speech, true);
+            speakText(res.speech, false);
           });
         } else {
           dialogState = { mode: 'SEARCH', step: 0, data: {} };
-          updateModeBadge('モード：連続ピッキング検索');
-          var cancelMsg = '登録を取り消しました。通常の検索に戻ります。薬品名をどうぞ。';
+          updateModeBadge('モード：5秒スポット検索');
+          var cancelMsg = '登録を取り消しました。';
           setStatus(cancelMsg);
-          speakText(cancelMsg, true);
+          speakText(cancelMsg, false);
         }
       }
     }
 
     function startUpdateTanaFlow(text) {
       var drugQuery = text.replace(/の?棚番を変え.*|の?棚を変え.*|の?場所を変え.*|棚変更/g, '').trim();
-      updateModeBadge('モード：棚番の変更');
+      updateModeBadge('モード：棚番変更');
 
       if (!drugQuery) {
         dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
-        var msg = '棚番を変更します。まず、棚番を変えたい薬の名前をお話しください。';
+        var msg = '棚番を変更します。変えたい薬の名前をお話しください。';
         setStatus(msg);
         speakText(msg, true);
         return;
       }
 
-      setStatus('変更対象の「' + drugQuery + '」を確認中...');
+      setStatus('「' + drugQuery + '」を確認中...');
       callGasApi({ action: 'search', q: drugQuery }, function(err, res) {
         if (err || res.status !== 'ok' || res.results.length === 0) {
           dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
-          var msg = drugQuery + '、が見つかりませんでした。もう一度、薬の名前をお話しください。';
+          var msg = drugQuery + 'が見つかりませんでした。もう一度薬の名前をお話しください。';
           setStatus(msg);
           speakText(msg, true);
           return;
         }
         var target = res.results[0];
         dialogState = { mode: 'UPDATE_TANA', step: 2, data: { target: target } };
-        var msg2 = target.name + 'の棚番を変更します。現在は、棚、' + target.tanaName + 'の、' + target.tanaNum + 'です。1つ目、新しい棚名をお話しください。';
+        var msg2 = target.name + 'の棚番を変更します。現在は棚、' + target.tanaName + 'の' + target.tanaNum + 'です。新しい棚名をお話しください。';
         setStatus(msg2);
         speakText(msg2, true);
       });
@@ -531,13 +593,13 @@
       } else if (s === 2) {
         d.newTanaName = text.replace(/棚/g, '').trim() || text;
         dialogState.step = 3;
-        var msg = '新しい棚名は、' + d.newTanaName + '、ですね。2つ目、新しい棚番をお話しください。無ければ、なし、と言ってください。';
+        var msg = '新しい棚名は、' + d.newTanaName + '。次に新しい棚番をお話しください。無ければ、なし、と言ってください。';
         setStatus(msg);
         speakText(msg, true);
       } else if (s === 3) {
         d.newTanaNum = text;
         dialogState.step = 4;
-        var msg4 = '確認します。' + d.target.name + 'を、棚、' + d.newTanaName + 'の、' + d.newTanaNum + 'に変更してよろしいですか？はい、か、いいえ、でお答えください。';
+        var msg4 = d.target.name + 'を、棚、' + d.newTanaName + 'の' + d.newTanaNum + 'に変更してよろしいですか？はい、か、いいえ、でお答えください。';
         setStatus(msg4);
         speakText(msg4, true);
       } else if (s === 4) {
@@ -549,43 +611,49 @@
             tanaName: d.newTanaName,
             tanaNum: d.newTanaNum
           }, function(err, res) {
-            if (err) {
-              setStatus('更新エラー: ' + err.message);
-              return;
-            }
+            if (err) { setStatus('更新エラー: ' + err.message); return; }
             dialogState = { mode: 'SEARCH', step: 0, data: {} };
-            updateModeBadge('モード：連続ピッキング検索');
+            updateModeBadge('モード：5秒スポット検索');
             setStatus(res.speech);
-            speakText(res.speech, true);
+            speakText(res.speech, false);
           });
         } else {
           dialogState = { mode: 'SEARCH', step: 0, data: {} };
-          updateModeBadge('モード：連続ピッキング検索');
-          var msgC = '棚番の変更をキャンセルしました。通常の検索に戻ります。';
+          updateModeBadge('モード：5秒スポット検索');
+          var msgC = '棚番の変更をキャンセルしました。';
           setStatus(msgC);
-          speakText(msgC, true);
+          speakText(msgC, false);
         }
       }
     }
 
     function renderSearchResults(res) {
       var area = document.getElementById('resultsArea');
+      var guide = document.getElementById('emptyGuide');
       area.innerHTML = '';
+
       if (res.status !== 'ok') {
+        guide.style.display = 'flex';
+        guide.innerText = res.speech;
         setStatus(res.speech);
         return;
       }
-      setStatus('「' + res.query + '」の検索結果（' + res.totalCount + '件）');
+
+      guide.style.display = 'none';
+      setStatus('「' + res.query + '」の検索結果（全' + res.totalCount + '件）');
+
       for (var i = 0; i < res.results.length; i++) {
         var item = res.results[i];
         var badgeClass = item.typeLabel.indexOf('後発') !== -1 ? 'badge-generic' : 'badge-brand';
         var card = document.createElement('div');
         card.className = 'card';
         card.innerHTML =
-          '<span class="badge ' + badgeClass + '">' + item.typeLabel + '</span>' +
+          '<div class="card-top">' +
+            '<span class="badge ' + badgeClass + '">' + item.typeLabel + '</span>' +
+            '<span class="meta-info">' + item.maker + ' / 在庫:' + item.stock + '</span>' +
+          '</div>' +
           '<div class="drug-name">' + item.name + '</div>' +
-          '<div style="font-size:0.85rem; color:#666;">メーカー: ' + item.maker + ' / 在庫: ' + item.stock + '</div>' +
-          '<div class="tana-box">📍 棚名: ' + item.tanaName + ' ｜ 棚番: ' + item.tanaNum + '</div>' +
+          '<div class="tana-box"><span>📍 棚: ' + item.tanaName + '</span><span>番: ' + item.tanaNum + '</span></div>' +
           (item.pairInfo ? '<div class="pair-info">💡 ' + item.pairInfo + '</div>' : '');
         area.appendChild(card);
       }
@@ -599,7 +667,7 @@
       document.getElementById('modeBadge').innerText = label;
     }
 
-    function speakText(text, resumeMicAfter) {
+    function speakText(text, autoListenNext) {
       if (!('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
       isSpeaking = true;
@@ -612,15 +680,15 @@
       var uttr = new SpeechSynthesisUtterance(naturalText);
       if (preferredVoice) uttr.voice = preferredVoice;
       uttr.lang = 'ja-JP';
-      uttr.rate = 1.0;
+      uttr.rate = 1.05;
       uttr.pitch = 1.0;
 
       uttr.onend = function() {
         isSpeaking = false;
-        if (resumeMicAfter && keepAliveActive && Date.now() < idleDeadline) {
+        if (autoListenNext) {
           setTimeout(function() {
-            try { recognition.start(); } catch (e) {}
-          }, 400);
+            startFiveSecListen();
+          }, 300);
         }
       };
 

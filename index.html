@@ -23,6 +23,21 @@
       margin-bottom: 12px;
     }
     .header h1 { margin: 0; font-size: 1.2rem; }
+    .url-box {
+      background: #fff3cd;
+      padding: 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      border: 2px solid #ffc107;
+    }
+    .url-box input {
+      width: 92%;
+      padding: 10px;
+      margin: 8px 0;
+      border: 1px solid #999;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
     .mode-badge {
       display: inline-block;
       background: #ffc107;
@@ -34,13 +49,13 @@
       margin-bottom: 8px;
     }
     .mic-btn {
-      width: 135px;
-      height: 135px;
+      width: 140px;
+      height: 140px;
       border-radius: 50%;
       border: none;
       background: #dc3545;
       color: white;
-      font-size: 1.05rem;
+      font-size: 1.1rem;
       font-weight: bold;
       box-shadow: 0 4px 14px rgba(220,53,69,0.45);
       cursor: pointer;
@@ -95,21 +110,6 @@
     .btn-stop { background: #6c757d; color: white; }
     .btn-add  { background: #0dcaf0; color: #000; }
     .btn-url  { background: #e9ecef; color: #333; }
-    .url-box {
-      display: none;
-      background: #fff3cd;
-      padding: 10px;
-      border-radius: 8px;
-      margin-bottom: 12px;
-      border: 1px solid #ffecb5;
-    }
-    .url-box input {
-      width: 90%;
-      padding: 8px;
-      margin: 6px 0;
-      border: 1px solid #ccc;
-      border-radius: 6px;
-    }
     .card {
       background: white;
       border-radius: 12px;
@@ -153,10 +153,17 @@
     <h1>💊 在庫・棚位置 ボイスアシスタント</h1>
   </div>
 
-  <div id="modeBadge" class="mode-badge">モード：連続ピッキング検索</div>
-  <div id="timerDisplay" class="timer-bar">連続待機中（残り 120秒）</div>
+  <div id="urlBox" class="url-box">
+    <div style="font-size:0.9rem; font-weight:bold; color:#856404;">① 最初にGASのウェブアプリURLを貼り付けて保存</div>
+    <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/xxxx/exec">
+    <br>
+    <button type="button" class="btn-sub" style="background:#0d6efd; color:white; width:60%;" onclick="saveGasUrl()">URLを保存する</button>
+  </div>
 
-  <button id="micBtn" class="mic-btn" onclick="manualMicToggle(event)">
+  <div id="modeBadge" class="mode-badge">モード：連続ピッキング検索</div>
+  <div id="timerDisplay" class="timer-bar">待機前（赤いマイクボタンをタップで開始）</div>
+
+  <button type="button" id="micBtn" class="mic-btn" onclick="manualMicToggle()">
     <span style="font-size:2.2rem;">🎤</span>
     <span id="micLabel">タップして開始</span>
   </button>
@@ -164,56 +171,465 @@
   <div id="status" class="status-text">上の赤いマイクボタンをタップして、薬の名前をお話しください。</div>
 
   <div class="control-btns">
-    <button class="btn-sub btn-add" onclick="triggerAddMode(event)">＋ 新規薬品を登録</button>
-    <button class="btn-sub btn-stop" onclick="stopPickingSession(null, event)">⏹ ピッキング終了</button>
-    <button class="btn-sub btn-url" onclick="toggleUrlBox()">⚙ GAS接続先設定</button>
-  </div>
-
-  <div id="urlBox" class="url-box">
-    <div style="font-size:0.85rem; font-weight:bold;">Google Apps Script ウェブアプリURL</div>
-    <input type="text" id="gasUrlInput" placeholder="https://script.google.com/macros/s/xxxx/exec">
-    <br>
-    <button class="btn-sub" style="background:#0d6efd; color:white;" onclick="saveGasUrl()">URLを保存</button>
+    <button type="button" class="btn-sub btn-add" onclick="triggerAddMode()">＋ 新規薬品を登録</button>
+    <button type="button" class="btn-sub btn-stop" onclick="stopPickingSession()">⏹ ピッキング終了</button>
+    <button type="button" class="btn-sub btn-url" onclick="toggleUrlBox()">⚙ URL変更</button>
   </div>
 
   <div id="resultsArea"></div>
 
   <script>
-    // ★ここにGASのウェブアプリURLを貼り付けておくと初期設定不要になります
-    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxS3IxTNu1vFY1xekZLstO6GDb5b3vknFbeZPLda-oA7xJps3HR2FjRx9_CieIfaMeB/exec';
+    window.onerror = function(msg, url, line) {
+      var el = document.getElementById('status');
+      if (el) el.innerText = '画面エラー(' + line + '行目): ' + msg;
+    };
 
     function getGasUrl() {
-      const saved = localStorage.getItem('nobara_gas_url');
-      if (saved && saved.startsWith('http')) return saved;
-      if (DEFAULT_GAS_URL && DEFAULT_GAS_URL.startsWith('http')) return DEFAULT_GAS_URL;
-      return '';
+      var saved = '';
+      try { saved = localStorage.getItem('nobara_gas_url') || ''; } catch (e) {}
+      return saved.indexOf('http') === 0 ? saved : '';
     }
 
     function toggleUrlBox() {
-      const box = document.getElementById('urlBox');
-      box.style.display = box.style.display === 'block' ? 'none' : 'block';
+      var box = document.getElementById('urlBox');
+      box.style.display = (box.style.display === 'none') ? 'block' : 'none';
       document.getElementById('gasUrlInput').value = getGasUrl();
     }
 
     function saveGasUrl() {
-      const val = document.getElementById('gasUrlInput').value.trim();
-      if (val.startsWith('http')) {
-        localStorage.setItem('nobara_gas_url', val);
+      var val = document.getElementById('gasUrlInput').value.trim();
+      if (val.indexOf('http') === 0) {
+        try { localStorage.setItem('nobara_gas_url', val); } catch (e) {}
         document.getElementById('urlBox').style.display = 'none';
-        setStatus('GASの接続先URLを保存しました。赤いマイクボタンを押して開始してください。');
+        setStatus('URLを保存しました！上の赤いマイクボタンをタップして薬品名を話してください。');
       } else {
-        alert('https:// から始まる正しいURLを入力してください。');
+        alert('https:// から始まる正しいGASのURLを入力してください。');
       }
     }
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    let recognition = null;
-    let isListening = false;
-    let isSpeaking = false;
-    let keepAliveActive = false;
-    let idleDeadline = Date.now() + 120000;
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var recognition = null;
+    var isListening = false;
+    var isSpeaking = false;
+    var keepAliveActive = false;
+    var idleDeadline = Date.now() + 120000;
+    var preferredVoice = null;
 
-    let preferredVoice = null;
     function loadVoices() {
       if (!('speechSynthesis' in window)) return;
-      const voices = window
+      var voices = window.speechSynthesis.getVoices();
+      for (var i = 0; i < voices.length; i++) {
+        if (voices[i].lang.indexOf('ja') !== -1 && (voices[i].name.indexOf('Google') !== -1 || voices[i].name.indexOf('Kyoko') !== -1)) {
+          preferredVoice = voices[i];
+          break;
+        }
+      }
+      if (!preferredVoice) {
+        for (var j = 0; j < voices.length; j++) {
+          if (voices[j].lang.indexOf('ja') !== -1) {
+            preferredVoice = voices[j];
+            break;
+          }
+        }
+      }
+    }
+    if ('speechSynthesis' in window) {
+      loadVoices();
+      window.speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    var dialogState = { mode: 'SEARCH', step: 0, data: {} };
+
+    setInterval(function() {
+      if (!keepAliveActive) {
+        document.getElementById('timerDisplay').innerText = '待機前（上のマイクボタンをタップで開始）';
+        return;
+      }
+      var remain = Math.max(0, Math.ceil((idleDeadline - Date.now()) / 1000));
+      document.getElementById('timerDisplay').innerText = '連続ヒアリング待機中（残り ' + remain + '秒）';
+
+      if (remain <= 0) {
+        stopPickingSession('2分間入力がなかったため、音声待機を終了しました。');
+        return;
+      }
+      if (!isSpeaking && !isListening && recognition) {
+        try { recognition.start(); } catch (e) {}
+      }
+    }, 1000);
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'ja-JP';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = function() {
+        isListening = true;
+        document.getElementById('micBtn').classList.add('listening');
+        document.getElementById('micLabel').innerText = '聞き取り中...';
+      };
+
+      recognition.onresult = function(event) {
+        var transcript = event.results[0][0].transcript.trim();
+        idleDeadline = Date.now() + 120000;
+        processVoiceCommand(transcript);
+      };
+
+      recognition.onerror = function(event) {
+        isListening = false;
+        document.getElementById('micBtn').classList.remove('listening');
+        document.getElementById('micLabel').innerText = 'タップして話す';
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          keepAliveActive = false;
+          setStatus('⚠️ ブラウザのマイク許可がオフです。アドレスバー左のマークからマイクを許可してください。');
+        }
+      };
+
+      recognition.onend = function() {
+        isListening = false;
+        document.getElementById('micBtn').classList.remove('listening');
+        document.getElementById('micLabel').innerText = '待機中';
+        if (keepAliveActive && !isSpeaking && Date.now() < idleDeadline) {
+          setTimeout(function() {
+            try { recognition.start(); } catch (e) {}
+          }, 350);
+        }
+      };
+    } else {
+      setStatus('⚠️ このブラウザは音声認識非対応です。Chromeで開いてください。');
+    }
+
+    window.onload = function() {
+      loadVoices();
+      var savedUrl = getGasUrl();
+      if (savedUrl) {
+        document.getElementById('gasUrlInput').value = savedUrl;
+        document.getElementById('urlBox').style.display = 'none';
+      } else {
+        document.getElementById('urlBox').style.display = 'block';
+      }
+    };
+
+    function manualMicToggle() {
+      if (!getGasUrl()) {
+        document.getElementById('urlBox').style.display = 'block';
+        setStatus('先に上の黄色い枠にGASのURLを貼り付けて「URLを保存する」を押してください。');
+        return;
+      }
+      keepAliveActive = true;
+      idleDeadline = Date.now() + 120000;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        var dummy = new SpeechSynthesisUtterance('');
+        window.speechSynthesis.speak(dummy);
+      }
+      isSpeaking = false;
+
+      if (recognition && !isListening) {
+        try {
+          recognition.start();
+          setStatus('聞き取り中です。薬の名前をお話しください。');
+        } catch (err) {
+          setStatus('マイク起動エラー: ' + err.message);
+        }
+      }
+    }
+
+    function stopPickingSession(customMsg) {
+      keepAliveActive = false;
+      dialogState = { mode: 'SEARCH', step: 0, data: {} };
+      updateModeBadge('モード：終了');
+      if (recognition && isListening) {
+        try { recognition.stop(); } catch (err) {}
+      }
+      var msg = customMsg || 'お疲れ様でした。ピッキングを終了します。';
+      setStatus(msg);
+      speakText(msg, false);
+    }
+
+    function triggerAddMode() {
+      if (!getGasUrl()) {
+        document.getElementById('urlBox').style.display = 'block';
+        setStatus('先に上の黄色い枠にGASのURLを保存してください。');
+        return;
+      }
+      keepAliveActive = true;
+      idleDeadline = Date.now() + 120000;
+      startAddDrugFlow();
+    }
+
+    function callGasApi(paramsObj, callback) {
+      var baseUrl = getGasUrl();
+      if (!baseUrl) {
+        setStatus('GASのURLが未設定です。');
+        return;
+      }
+      var query = new URLSearchParams(paramsObj).toString();
+      fetch(baseUrl + '?' + query)
+        .then(function(res) {
+          if (!res.ok) throw new Error('HTTPエラー: ' + res.status);
+          return res.json();
+        })
+        .then(function(data) {
+          callback(null, data);
+        })
+        .catch(function(err) {
+          callback(err, null);
+        });
+    }
+
+    function processVoiceCommand(text) {
+      if (/ピッキング終了|終了です|おわりです|終わりです/.test(text)) {
+        stopPickingSession();
+        return;
+      }
+      if (/キャンセル|やめます|戻ります/.test(text) && dialogState.mode !== 'SEARCH') {
+        dialogState = { mode: 'SEARCH', step: 0, data: {} };
+        updateModeBadge('モード：連続ピッキング検索');
+        var msg = '操作をキャンセルしました。薬品名をお話しください。';
+        setStatus(msg);
+        speakText(msg, true);
+        return;
+      }
+      if (dialogState.mode === 'ADD_DRUG') {
+        handleAddDrugStep(text);
+        return;
+      }
+      if (dialogState.mode === 'UPDATE_TANA') {
+        handleUpdateTanaStep(text);
+        return;
+      }
+      if (/新しい薬|新規登録|薬を登録/.test(text)) {
+        startAddDrugFlow();
+        return;
+      }
+      if (/棚番を変え|棚を変え|棚変更|場所を変え/.test(text)) {
+        startUpdateTanaFlow(text);
+        return;
+      }
+
+      setStatus('「' + text + '」を検索中...');
+      callGasApi({ action: 'search', q: text }, function(err, res) {
+        if (err) {
+          setStatus('通信エラー: ' + err.message);
+          return;
+        }
+        renderSearchResults(res);
+        speakText(res.speech, true);
+      });
+    }
+
+    function startAddDrugFlow() {
+      dialogState = { mode: 'ADD_DRUG', step: 1, data: {} };
+      updateModeBadge('モード：新規薬品の音声登録');
+      var intro = '新しい薬を登録します。1、薬品名、2、メーカー名、3、使用区分、4、棚名、5、棚番の順にお聞きします。まず1つ目、新しい薬の名前をお話しください。';
+      setStatus(intro);
+      speakText(intro, true);
+    }
+
+    function handleAddDrugStep(text) {
+      var s = dialogState.step;
+      var d = dialogState.data;
+
+      if (s === 1) {
+        d.name = text;
+        dialogState.step = 2;
+        var msg = '薬品名は、' + text + '、ですね。2つ目、メーカー名をお話しください。分からなければ、なし、と言ってください。';
+        setStatus(msg);
+        speakText(msg, true);
+      } else if (s === 2) {
+        d.maker = (text === 'なし' || text === '無し') ? '' : text;
+        dialogState.step = 3;
+        var msg3 = '3つ目、使用区分は、内服、外用、その他、のどれですか？';
+        setStatus(msg3);
+        speakText(msg3, true);
+      } else if (s === 3) {
+        if (/外/.test(text)) d.usage = '外';
+        else if (/他|その/.test(text)) d.usage = '他';
+        else d.usage = '内';
+        dialogState.step = 4;
+        var msg4 = '区分は、' + d.usage + '、ですね。4つ目、登録する棚名をお話しください。';
+        setStatus(msg4);
+        speakText(msg4, true);
+      } else if (s === 4) {
+        d.tanaName = text.replace(/棚/g, '').trim() || text;
+        dialogState.step = 5;
+        var msg5 = '棚名は、' + d.tanaName + '、ですね。最後5つ目、棚番をお話しください。無ければ、なし、と言ってください。';
+        setStatus(msg5);
+        speakText(msg5, true);
+      } else if (s === 5) {
+        d.tanaNum = text;
+        dialogState.step = 6;
+        var confirmMsg = '確認します。薬品名、' + d.name + '。メーカー、' + (d.maker || 'なし') + '。区分、' + d.usage + '。棚名、' + d.tanaName + '。棚番、' + d.tanaNum + '。登録してよろしいですか？はい、か、いいえ、でお答えください。';
+        setStatus(confirmMsg);
+        speakText(confirmMsg, true);
+      } else if (s === 6) {
+        if (/はい|お願い|登録|オーケー|OK/.test(text)) {
+          setStatus('スプレッドシートに登録中...');
+          callGasApi({
+            action: 'add',
+            name: d.name,
+            maker: d.maker,
+            usage: d.usage,
+            tanaName: d.tanaName,
+            tanaNum: d.tanaNum
+          }, function(err, res) {
+            if (err) {
+              setStatus('登録エラー: ' + err.message);
+              return;
+            }
+            dialogState = { mode: 'SEARCH', step: 0, data: {} };
+            updateModeBadge('モード：連続ピッキング検索');
+            setStatus(res.speech);
+            speakText(res.speech, true);
+          });
+        } else {
+          dialogState = { mode: 'SEARCH', step: 0, data: {} };
+          updateModeBadge('モード：連続ピッキング検索');
+          var cancelMsg = '登録を取り消しました。通常の検索に戻ります。薬品名をどうぞ。';
+          setStatus(cancelMsg);
+          speakText(cancelMsg, true);
+        }
+      }
+    }
+
+    function startUpdateTanaFlow(text) {
+      var drugQuery = text.replace(/の?棚番を変え.*|の?棚を変え.*|の?場所を変え.*|棚変更/g, '').trim();
+      updateModeBadge('モード：棚番の変更');
+
+      if (!drugQuery) {
+        dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
+        var msg = '棚番を変更します。まず、棚番を変えたい薬の名前をお話しください。';
+        setStatus(msg);
+        speakText(msg, true);
+        return;
+      }
+
+      setStatus('変更対象の「' + drugQuery + '」を確認中...');
+      callGasApi({ action: 'search', q: drugQuery }, function(err, res) {
+        if (err || res.status !== 'ok' || res.results.length === 0) {
+          dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
+          var msg = drugQuery + '、が見つかりませんでした。もう一度、薬の名前をお話しください。';
+          setStatus(msg);
+          speakText(msg, true);
+          return;
+        }
+        var target = res.results[0];
+        dialogState = { mode: 'UPDATE_TANA', step: 2, data: { target: target } };
+        var msg2 = target.name + 'の棚番を変更します。現在は、棚、' + target.tanaName + 'の、' + target.tanaNum + 'です。1つ目、新しい棚名をお話しください。';
+        setStatus(msg2);
+        speakText(msg2, true);
+      });
+    }
+
+    function handleUpdateTanaStep(text) {
+      var s = dialogState.step;
+      var d = dialogState.data;
+
+      if (s === 1) {
+        startUpdateTanaFlow(text);
+      } else if (s === 2) {
+        d.newTanaName = text.replace(/棚/g, '').trim() || text;
+        dialogState.step = 3;
+        var msg = '新しい棚名は、' + d.newTanaName + '、ですね。2つ目、新しい棚番をお話しください。無ければ、なし、と言ってください。';
+        setStatus(msg);
+        speakText(msg, true);
+      } else if (s === 3) {
+        d.newTanaNum = text;
+        dialogState.step = 4;
+        var msg4 = '確認します。' + d.target.name + 'を、棚、' + d.newTanaName + 'の、' + d.newTanaNum + 'に変更してよろしいですか？はい、か、いいえ、でお答えください。';
+        setStatus(msg4);
+        speakText(msg4, true);
+      } else if (s === 4) {
+        if (/はい|お願い|変更|オーケー|OK/.test(text)) {
+          setStatus('スプレッドシートを書き換え中...');
+          callGasApi({
+            action: 'update',
+            rowIndex: d.target.rowIndex,
+            tanaName: d.newTanaName,
+            tanaNum: d.newTanaNum
+          }, function(err, res) {
+            if (err) {
+              setStatus('更新エラー: ' + err.message);
+              return;
+            }
+            dialogState = { mode: 'SEARCH', step: 0, data: {} };
+            updateModeBadge('モード：連続ピッキング検索');
+            setStatus(res.speech);
+            speakText(res.speech, true);
+          });
+        } else {
+          dialogState = { mode: 'SEARCH', step: 0, data: {} };
+          updateModeBadge('モード：連続ピッキング検索');
+          var msgC = '棚番の変更をキャンセルしました。通常の検索に戻ります。';
+          setStatus(msgC);
+          speakText(msgC, true);
+        }
+      }
+    }
+
+    function renderSearchResults(res) {
+      var area = document.getElementById('resultsArea');
+      area.innerHTML = '';
+      if (res.status !== 'ok') {
+        setStatus(res.speech);
+        return;
+      }
+      setStatus('「' + res.query + '」の検索結果（' + res.totalCount + '件）');
+      for (var i = 0; i < res.results.length; i++) {
+        var item = res.results[i];
+        var badgeClass = item.typeLabel.indexOf('後発') !== -1 ? 'badge-generic' : 'badge-brand';
+        var card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML =
+          '<span class="badge ' + badgeClass + '">' + item.typeLabel + '</span>' +
+          '<div class="drug-name">' + item.name + '</div>' +
+          '<div style="font-size:0.85rem; color:#666;">メーカー: ' + item.maker + ' / 在庫: ' + item.stock + '</div>' +
+          '<div class="tana-box">📍 棚名: ' + item.tanaName + ' ｜ 棚番: ' + item.tanaNum + '</div>' +
+          (item.pairInfo ? '<div class="pair-info">💡 ' + item.pairInfo + '</div>' : '');
+        area.appendChild(card);
+      }
+    }
+
+    function setStatus(msg) {
+      document.getElementById('status').innerText = msg;
+    }
+
+    function updateModeBadge(label) {
+      document.getElementById('modeBadge').innerText = label;
+    }
+
+    function speakText(text, resumeMicAfter) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      isSpeaking = true;
+
+      if (recognition && isListening) {
+        try { recognition.stop(); } catch (e) {}
+      }
+
+      var naturalText = text.replace(/「/g, '、').replace(/」/g, '、');
+      var uttr = new SpeechSynthesisUtterance(naturalText);
+      if (preferredVoice) uttr.voice = preferredVoice;
+      uttr.lang = 'ja-JP';
+      uttr.rate = 1.0;
+      uttr.pitch = 1.0;
+
+      uttr.onend = function() {
+        isSpeaking = false;
+        if (resumeMicAfter && keepAliveActive && Date.now() < idleDeadline) {
+          setTimeout(function() {
+            try { recognition.start(); } catch (e) {}
+          }, 400);
+        }
+      };
+
+      uttr.onerror = function() {
+        isSpeaking = false;
+      };
+
+      window.speechSynthesis.speak(uttr);
+    }
+  </script>
+</body>
+</html>

@@ -286,6 +286,8 @@
     var countdownInterval = null;
     var listenDeadline = 0;
     var preferredVoice = null;
+    var activeAbortController = null;
+    var apiElapsedInterval = null;
 
     function loadVoices() {
       if (!('speechSynthesis' in window)) return;
@@ -366,12 +368,24 @@
       if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
     }
 
+    function cancelOngoingApiRequest() {
+      if (apiElapsedInterval) {
+        clearInterval(apiElapsedInterval);
+        apiElapsedInterval = null;
+      }
+      if (activeAbortController) {
+        try { activeAbortController.abort(); } catch (e) {}
+        activeAbortController = null;
+      }
+    }
+
     function startFiveSecListen() {
       if (!getGasUrl()) {
         document.getElementById('urlBox').style.display = 'block';
         return;
       }
       clearFiveSecTimers();
+      cancelOngoingApiRequest();
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
         var dummy = new SpeechSynthesisUtterance('');
@@ -406,15 +420,21 @@
       }
     }
 
-    function resetToSearchMode() {
+    function resetToSearchMode(customMessage) {
       clearFiveSecTimers();
+      cancelOngoingApiRequest();
       dialogState = { mode: 'SEARCH', step: 0, data: {} };
       updateModeBadge('モード：5秒スポット検索');
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       if (recognition && isListening) {
         try { recognition.stop(); } catch (err) {}
       }
-      setStatus('リセットしました。赤いマイクボタンを押して薬品名を話してください。');
+      isListening = false;
+      isSpeaking = false;
+      document.getElementById('micBtn').classList.remove('listening');
+      document.getElementById('micLabel').innerText = 'タップして話す';
+      document.getElementById('timerDisplay').innerText = '待機中（タップで5秒間聞き取り）';
+      setStatus(customMessage || 'リセットしました。赤いマイクボタンを押して薬品名を話してください。');
     }
 
     function triggerAddMode() {
@@ -423,6 +443,7 @@
         return;
       }
       clearFiveSecTimers();
+      cancelOngoingApiRequest();
       startAddDrugFlow();
     }
 
@@ -432,19 +453,51 @@
         return;
       }
       clearFiveSecTimers();
+      cancelOngoingApiRequest();
       startUpdateTanaFlow('');
     }
 
-    function callGasApi(paramsObj, callback) {
+    // 10秒タイムアウト付きGAS通信（10秒超過で自動リセット）
+    function callGasApi(paramsObj, statusPrefix, callback) {
+      cancelOngoingApiRequest();
       var baseUrl = getGasUrl();
       var query = new URLSearchParams(paramsObj).toString();
-      fetch(baseUrl + '?' + query)
+      var startTime = Date.now();
+      var isTimedOut = false;
+
+      if (typeof AbortController !== 'undefined') {
+        activeAbortController = new AbortController();
+      }
+
+      apiElapsedInterval = setInterval(function() {
+        var elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+        if (elapsedSec >= 10) {
+          isTimedOut = true;
+          var timeoutMsg = '通信が10秒を超えたため自動リセットしました。もう一度マイクを押してお話しください。';
+          resetToSearchMode(timeoutMsg);
+          speakText('時間がかかりすぎたためリセットしました。もう一度お話しください。', false);
+        } else {
+          setStatus(statusPrefix + '（' + elapsedSec + '秒 / 10秒で自動リセット）');
+        }
+      }, 500);
+
+      var fetchOptions = activeAbortController ? { signal: activeAbortController.signal } : {};
+
+      fetch(baseUrl + '?' + query, fetchOptions)
         .then(function(res) {
           if (!res.ok) throw new Error('HTTPエラー: ' + res.status);
           return res.json();
         })
-        .then(function(data) { callback(null, data); })
-        .catch(function(err) { callback(err, null); });
+        .then(function(data) {
+          if (isTimedOut) return;
+          cancelOngoingApiRequest();
+          callback(null, data);
+        })
+        .catch(function(err) {
+          if (isTimedOut || err.name === 'AbortError') return;
+          cancelOngoingApiRequest();
+          callback(err, null);
+        });
     }
 
     function processVoiceCommand(text) {
@@ -474,7 +527,7 @@
       }
 
       setStatus('「' + text + '」を検索中...');
-      callGasApi({ action: 'search', q: text }, function(err, res) {
+      callGasApi({ action: 'search', q: text }, '「' + text + '」を検索中', function(err, res) {
         if (err) {
           setStatus('通信エラー: ' + err.message);
           return;
@@ -530,7 +583,6 @@
         speakText(confirmMsg, true);
       } else if (s === 6) {
         if (/はい|お願い|登録|オーケー|OK/.test(text)) {
-          setStatus('スプレッドシートに登録中...');
           callGasApi({
             action: 'add',
             name: d.name,
@@ -538,7 +590,7 @@
             usage: d.usage,
             tanaName: d.tanaName,
             tanaNum: d.tanaNum
-          }, function(err, res) {
+          }, 'スプレッドシートに登録中', function(err, res) {
             if (err) { setStatus('登録エラー: ' + err.message); return; }
             dialogState = { mode: 'SEARCH', step: 0, data: {} };
             updateModeBadge('モード：5秒スポット検索');
@@ -567,8 +619,7 @@
         return;
       }
 
-      setStatus('「' + drugQuery + '」を確認中...');
-      callGasApi({ action: 'search', q: drugQuery }, function(err, res) {
+      callGasApi({ action: 'search', q: drugQuery }, '「' + drugQuery + '」を確認中', function(err, res) {
         if (err || res.status !== 'ok' || res.results.length === 0) {
           dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
           var msg = drugQuery + 'が見つかりませんでした。もう一度薬の名前をお話しください。';
@@ -604,13 +655,12 @@
         speakText(msg4, true);
       } else if (s === 4) {
         if (/はい|お願い|変更|オーケー|OK/.test(text)) {
-          setStatus('スプレッドシートを書き換え中...');
           callGasApi({
             action: 'update',
             rowIndex: d.target.rowIndex,
             tanaName: d.newTanaName,
             tanaNum: d.newTanaNum
-          }, function(err, res) {
+          }, 'スプレッドシートを書き換え中', function(err, res) {
             if (err) { setStatus('更新エラー: ' + err.message); return; }
             dialogState = { mode: 'SEARCH', step: 0, data: {} };
             updateModeBadge('モード：5秒スポット検索');

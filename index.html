@@ -29,6 +29,18 @@
       flex-shrink: 0;
     }
     .header h1 { margin: 0; font-size: 1.05rem; }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cache-badge {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      padding: 3px 8px;
+      border-radius: 10px;
+      font-size: 0.75rem;
+    }
     .mode-badge {
       background: #ffc107;
       color: #000;
@@ -132,7 +144,8 @@
     }
     .btn-add   { background: #0dcaf0; color: #000; }
     .btn-tana  { background: #ffc107; color: #000; }
-    .btn-stop  { background: #6c757d; color: white; grid-column: span 2; }
+    .btn-sync  { background: #e2e8f0; color: #1e293b; }
+    .btn-stop  { background: #6c757d; color: white; }
 
     .right-panel {
       flex: 1;
@@ -222,7 +235,10 @@
 
   <div class="header">
     <h1>💊 のばら薬局 在庫ボイスアシスタント</h1>
-    <div id="modeBadge" class="mode-badge">モード：5秒スポット検索</div>
+    <div class="header-right">
+      <span id="cacheStatus" class="cache-badge">読込中...</span>
+      <div id="modeBadge" class="mode-badge">モード：5秒即答検索</div>
+    </div>
   </div>
 
   <div id="urlBox" class="url-box">
@@ -240,11 +256,12 @@
         <span id="micLabel">タップして話す</span>
       </button>
 
-      <div id="status" class="status-text">赤いマイクボタンを押すと5秒間聞き取ります。</div>
+      <div id="status" class="status-text">薬品データを読み込み中です...</div>
 
       <div class="control-btns">
         <button type="button" class="btn-sub btn-add" onclick="triggerAddMode()">＋ 新規薬品を登録</button>
         <button type="button" class="btn-sub btn-tana" onclick="triggerUpdateTanaMode()">✎ 棚番変更</button>
+        <button type="button" class="btn-sub btn-sync" onclick="syncDrugDatabase(true)">🔄 リスト再読込</button>
         <button type="button" class="btn-sub btn-stop" onclick="resetToSearchMode()">⏹ 中止・リセット</button>
       </div>
     </div>
@@ -261,6 +278,85 @@
       if (el) el.innerText = '画面エラー(' + line + '行目): ' + msg;
     };
 
+    var BRAND_GENERIC_PAIRS = [
+      ['ニューロタン', 'ロサルタン'], ['アレロック', 'オロパタジン'], ['アーチスト', 'カルベジロール'],
+      ['テノーミン', 'アテノロール'], ['アルダクトン', 'スピロノラクトン'], ['リピトール', 'アトルバスタチン'],
+      ['クレストール', 'ロスバスタチン'], ['メバロチン', 'プラバスタチン'], ['アムロジン', 'アムロジピン'],
+      ['ノルバスク', 'アムロジピン'], ['ブロプレス', 'カンデサルタン'], ['ディオバン', 'バルサルタン'],
+      ['ミカルディス', 'テルミサルタン'], ['オルメテック', 'オルメサルタン'], ['アジルバ', 'アジルサルタン'],
+      ['メインテート', 'ビソプロロール'], ['ムコダイン', 'カルボシステイン'], ['ムコソルバン', 'アンブロキソール'],
+      ['メジコン', 'デキストロメトルファン'], ['カロナール', 'アセトアミノフェン'], ['ロキソニン', 'ロキソプロフェン'],
+      ['ボルタレン', 'ジクロフェナク'], ['セレコックス', 'セレコキシブ'], ['リリカ', 'プレガバリン'],
+      ['タリージェ', 'ミロガバリン'], ['ガスター', 'ファモチジン'], ['タケプロン', 'ランソプラゾール'],
+      ['オメプラール', 'オメプラゾール'], ['パリエット', 'ラベプラゾール'], ['ネキシウム', 'エソメプラゾール'],
+      ['タケキャブ', 'ボノプラザン'], ['ムコスタ', 'レバミピド'], ['セルベックス', 'テプレノン'],
+      ['ガスモチン', 'モサプリド'], ['ナウゼリン', 'ドンペリドン'], ['プリンペラン', 'メトクロプラミド'],
+      ['マグラックス', '酸化マグネシウム'], ['マグミット', '酸化マグネシウム'], ['プルゼニド', 'センノシド'],
+      ['アローゼン', 'センナ'], ['クラビット', 'レボフロキサシン'], ['フロモックス', 'セフカペン'],
+      ['メイアクト', 'セフジトレン'], ['ジェニナック', 'ガレノキサシン'], ['ジスロマック', 'アジスロマイシン'],
+      ['クラリス', 'クラリスロマイシン'], ['バルトレックス', 'バラシクロビル'], ['ゾビラックス', 'アシクロビル'],
+      ['タミフル', 'オセルタミビル'], ['イナビル', 'ラニナミビル'], ['アレグラ', 'フェキソフェナジン'],
+      ['ザイザル', 'レボセチリジン'], ['ジルテック', 'セチリジン'], ['クラリチン', 'ロラタジン'],
+      ['デザレックス', 'デスロラタジン'], ['ビラノア', 'ビラスチン'], ['シングレア', 'モンテルカスト'],
+      ['キプレス', 'モンテルカスト'], ['オノン', 'プランルカスト'], ['マイスリー', 'ゾルピデム'],
+      ['ルネスタ', 'エスゾピクロン'], ['アモバン', 'ゾピクロン'], ['デパス', 'エチゾラム'],
+      ['ソラナックス', 'アルプラゾラム'], ['コンスタン', 'アルプラゾラム'], ['リーゼ', 'クロチアゼパム'],
+      ['メイラックス', 'ロフラゼプ酸エチル'], ['レンドルミン', 'ブロチゾラム'], ['ハルシオン', 'トリアゾラム'],
+      ['ロヒプノール', 'フルニトラゼパム'], ['サイレース', 'フルニトラゼパム'], ['ユーロジン', 'エスタゾラム'],
+      ['サインバルタ', 'デュロキセチン'], ['レクサプロ', 'エスシタロプラム'], ['ジェイゾロフト', 'セルトラリン'],
+      ['パキシル', 'パロキセチン'], ['リフレックス', 'ミルタザピン'], ['レメロン', 'ミルタザピン'],
+      ['ドグマチール', 'スルピリド'], ['セロクエル', 'クエチアピン'], ['ジプレキサ', 'オランザピン'],
+      ['エビリファイ', 'アリピプラゾール'], ['リスパダール', 'リスペリドン'], ['アリセプト', 'ドネペジル'],
+      ['メマリー', 'メマンチン'], ['レミニール', 'ガランタミン'], ['ジャヌビア', 'シタグリプチン'],
+      ['グラクティブ', 'シタグリプチン'], ['エクア', 'ビルダグリプチン'], ['ネシーナ', 'アログリプチン'],
+      ['トラゼンタ', 'リナグリプチン'], ['テネリア', 'テネリグリプチン'], ['メトグルコ', 'メトホルミン'],
+      ['アマリール', 'グリメピリド'], ['ベイスン', 'ボグリボース'], ['グルコバイ', 'アカルボース'],
+      ['アクトス', 'ピオグリタゾン'], ['フォシーガ', 'ダパグリフロジン'], ['ジャディアンス', 'エンパグリフロジン'],
+      ['スーグラ', 'イプラグリフロジン'], ['ザイロリック', 'アロプリノール'], ['フェブリク', 'フェブキソスタット'],
+      ['ユリノーム', 'ベンズブロマロン'], ['バイアスピリン', 'アスピリン'], ['プラビックス', 'クロピドグレル'],
+      ['エフィエント', 'プラスグレル'], ['プレタール', 'シロスタゾール'], ['ワーファリン', 'ワルファリン'],
+      ['イグザレルト', 'リバーロキサバン'], ['エリキュース', 'アピキサバン'], ['リクシアナ', 'エドキサバン'],
+      ['プラザキサ', 'ダビガトラン'], ['ラシックス', 'フロセミド'], ['ダイアート', 'アゾセミド'],
+      ['ルプラック', 'トラセミド'], ['フルイトラン', 'トリクロルメチアジド'], ['メリスロン', 'ベタヒスチン'],
+      ['アデホス', 'アデノシン三リン酸'], ['メチコバール', 'メコバラミン'],
+      ['ノイロトロピン', 'ワクシニアウイルス接種家兎炎症皮膚抽出液'], ['ヒルドイド', 'ヘパリン類似物質'],
+      ['リンデロン', 'ベタメタゾン'], ['マイザー', 'ジフルプレドナート'],
+      ['アンテベート', 'ベタメタゾン酪酸エステルプロピオン酸エステル'],
+      ['ロコイド', 'ヒドロコルチゾン酪酸エステル'], ['キンダベート', 'クロベタゾン酪酸エステル'],
+      ['モーラス', 'ケトプロフェン'], ['ロキソニンテープ', 'ロキソプロフェン'],
+      ['ジクトルテープ', 'ジクロフェナク'], ['ヒアレイン', '精製ヒアルロン酸ナトリウム'],
+      ['ジクアス', 'ジクアホソルナトリウム'], ['ムコスタ点眼', 'レバミピド'],
+      ['クラビット点眼', 'レボフロキサシン'], ['オゼックス点眼', 'トスフロキサシン'],
+      ['フルメトロン', 'フルオロメトロン'], ['パタノール', 'オロパタジン'],
+      ['アレジオン', 'エピナスチン'], ['キサラタン', 'ラタノプロスト'],
+      ['トラバタンズ', 'トラボプロスト'], ['タプロス', 'タフルプロスト'],
+      ['ルミガン', 'ビマトプロスト'], ['エイゾプト', 'ブリンゾラミド'],
+      ['トルソプト', 'ドルゾラミド'], ['コソプト', 'ドルゾラミド・チモロール'],
+      ['ザラカム', 'ラタノプロスト・チモロール'], ['デュオトラバ', 'トラボプロスト・チモロール'],
+      ['ミケルナ', 'カルテオロール・ラタノプロスト'], ['カルナクリン', 'カリジノゲナーゼ']
+    ];
+
+    var VOICE_MISHEAR_MAP = [
+      [/アーティスト/g, 'アーチスト'], [/アルダクト/g, 'アルダクトン'], [/バイアスピリ/g, 'バイアスピリン'],
+      [/カルベジロー/g, 'カルベジロール'], [/アムロジピ/g, 'アムロジピン'], [/ロサルタ/g, 'ロサルタン'],
+      [/カンデサルタ/g, 'カンデサルタン'], [/バルサルタ/g, 'バルサルタン'], [/テルミサルタ/g, 'テルミサルタン'],
+      [/オルメサルタ/g, 'オルメサルタン'], [/アジルサルタ/g, 'アジルサルタン'], [/アトルバスタチ/g, 'アトルバスタチン'],
+      [/ロスバスタチ/g, 'ロスバスタチン'], [/プラバスタチ/g, 'プラバスタチン'], [/レボフロキサシ/g, 'レボフロキサシン'],
+      [/クラリスロマイシ/g, 'クラリスロマイシン'], [/アジスロマイシ/g, 'アジスロマイシン'],
+      [/フェキソフェナジ/g, 'フェキソフェナジン'], [/モンテルカス/g, 'モンテルカスト'],
+      [/プレガバリ/g, 'プレガバリン'], [/ミロガバリ/g, 'ミロガバリン'], [/エチゾラ/g, 'エチゾラム'],
+      [/ゾルピデ/g, 'ゾルピデム'], [/ブロチゾラ/g, 'ブロチゾラム'], [/リバーロキサバ/g, 'リバーロキサバン'],
+      [/アピキサバ/g, 'アピキサバン'], [/エドキサバ/g, 'エドキサバン'], [/メトホルミ/g, 'メトホルミン'],
+      [/シタグリプチ/g, 'シタグリプチン'], [/ダパグリフロジ/g, 'ダパグリフロジン'],
+      [/エンパグリフロジ/g, 'エンパグリフロジン'], [/メインデート/g, 'メインテート'],
+      [/ムコダイ/g, 'ムコダイン'], [/カロナー/g, 'カロナール'], [/ロキソニ/g, 'ロキソニン'],
+      [/タケキャプ/g, 'タケキャブ'], [/パリエッ/g, 'パリエット'], [/ネキシウ/g, 'ネキシウム'],
+      [/ガスタ/g, 'ガスター'], [/マグミッ/g, 'マグミット'], [/マグラック/g, 'マグラックス'],
+      [/ヒルドイ/g, 'ヒルドイド'], [/メチコバー/g, 'メチコバール']
+    ];
+
+    var localDrugs = []; // タブレット内に保持する全薬品データ（0.05秒検索用）
+
     function getGasUrl() {
       var saved = '';
       try { saved = localStorage.getItem('nobara_gas_url') || ''; } catch (e) {}
@@ -272,10 +368,77 @@
       if (val.indexOf('http') === 0) {
         try { localStorage.setItem('nobara_gas_url', val); } catch (e) {}
         document.getElementById('urlBox').style.display = 'none';
-        setStatus('接続設定を保存しました。赤いマイクボタンを押して薬品名を話してください。');
+        syncDrugDatabase(true);
       } else {
         alert('https:// から始まる正しいGASのURLを入力してください。');
       }
+    }
+
+    // 端末内の高速検索用インデックスを構築
+    function buildLocalIndex(rawList) {
+      localDrugs = rawList.map(function(item) {
+        var name = item.n || '';
+        var alias = item.a || '';
+        var normName = normalizeText(name + (alias ? ' ' + alias : ''));
+        var fuzzyName = toFuzzyBase(normName);
+        var specNums = extractSpecNumbers(name);
+        var primarySpecNum = specNums.length > 0 ? Math.min.apply(null, specNums.map(Number)) : 999999;
+        var startsWithKana = /^[\u3040-\u309F\u30A0-\u30FF]/.test(name.charAt(0));
+
+        return {
+          rowIndex: item.r,
+          name: name,
+          maker: item.m || '',
+          tanaName: item.tn || '',
+          tanaNum: item.tb || '',
+          tanaKey: (item.tn && item.tb) ? (item.tn + '_' + item.tb) : '',
+          stock: Number(item.s || 0),
+          isStop: item.st === 1,
+          isGeneric: /「.+?」/.test(name),
+          isTablet: /錠/.test(name),
+          specNums: specNums,
+          primarySpecNum: primarySpecNum,
+          startsWithKana: startsWithKana,
+          normName: normName,
+          fuzzyName: fuzzyName
+        };
+      });
+      document.getElementById('cacheStatus').innerText = '即答準備OK（' + localDrugs.length + '件）';
+    }
+
+    // アプリ起動時・再読込ボタン押下時にGASから全薬品データを取得（10秒タイムアウト付き）
+    function syncDrugDatabase(forceShowMsg) {
+      var baseUrl = getGasUrl();
+      if (!baseUrl) return;
+
+      // 前回のキャッシュがあれば即座に使えるようにしつつ、裏側で最新を取得
+      try {
+        var cachedJson = localStorage.getItem('nobara_drugs_cache');
+        if (cachedJson && localDrugs.length === 0) {
+          buildLocalIndex(JSON.parse(cachedJson));
+          setStatus('準備完了！赤いマイクボタンを押して薬品名を話してください。');
+        }
+      } catch (e) {}
+
+      if (forceShowMsg || localDrugs.length === 0) {
+        setStatus('スプレッドシートから最新リストを取得中（最大10秒）...');
+      }
+      document.getElementById('cacheStatus').innerText = '同期中...';
+
+      callGasApi({ action: 'list' }, '最新リストを取得中', function(err, res) {
+        if (err || !res || res.status !== 'ok') {
+          if (localDrugs.length > 0) {
+            document.getElementById('cacheStatus').innerText = 'キャッシュ動作中（' + localDrugs.length + '件）';
+            setStatus('保存済みリストで即答検索できます。赤いマイクを押してください。');
+          } else {
+            setStatus('リスト取得エラー: ' + (err ? err.message : 'データ空'));
+          }
+          return;
+        }
+        try { localStorage.setItem('nobara_drugs_cache', JSON.stringify(res.drugs)); } catch (e) {}
+        buildLocalIndex(res.drugs);
+        setStatus('最新リスト同期完了（' + localDrugs.length + '件）。マイクを押してお話しください。');
+      });
     }
 
     var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -360,6 +523,8 @@
       if (!getGasUrl()) {
         document.getElementById('urlBox').style.display = 'block';
         setStatus('最初に上の枠にGASのURLを貼り付けて「保存」を押してください。');
+      } else {
+        syncDrugDatabase(false);
       }
     };
 
@@ -369,10 +534,7 @@
     }
 
     function cancelOngoingApiRequest() {
-      if (apiElapsedInterval) {
-        clearInterval(apiElapsedInterval);
-        apiElapsedInterval = null;
-      }
+      if (apiElapsedInterval) { clearInterval(apiElapsedInterval); apiElapsedInterval = null; }
       if (activeAbortController) {
         try { activeAbortController.abort(); } catch (e) {}
         activeAbortController = null;
@@ -424,7 +586,7 @@
       clearFiveSecTimers();
       cancelOngoingApiRequest();
       dialogState = { mode: 'SEARCH', step: 0, data: {} };
-      updateModeBadge('モード：5秒スポット検索');
+      updateModeBadge('モード：5秒即答検索');
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
       if (recognition && isListening) {
         try { recognition.stop(); } catch (err) {}
@@ -438,26 +600,20 @@
     }
 
     function triggerAddMode() {
-      if (!getGasUrl()) {
-        document.getElementById('urlBox').style.display = 'block';
-        return;
-      }
+      if (!getGasUrl()) { document.getElementById('urlBox').style.display = 'block'; return; }
       clearFiveSecTimers();
       cancelOngoingApiRequest();
       startAddDrugFlow();
     }
 
     function triggerUpdateTanaMode() {
-      if (!getGasUrl()) {
-        document.getElementById('urlBox').style.display = 'block';
-        return;
-      }
+      if (!getGasUrl()) { document.getElementById('urlBox').style.display = 'block'; return; }
       clearFiveSecTimers();
       cancelOngoingApiRequest();
       startUpdateTanaFlow('');
     }
 
-    // 10秒タイムアウト付きGAS通信（10秒超過で自動リセット）
+    // 10秒タイムアウト付きGAS通信（同期・登録・変更用）
     function callGasApi(paramsObj, statusPrefix, callback) {
       cancelOngoingApiRequest();
       var baseUrl = getGasUrl();
@@ -473,9 +629,8 @@
         var elapsedSec = Math.floor((Date.now() - startTime) / 1000);
         if (elapsedSec >= 10) {
           isTimedOut = true;
-          var timeoutMsg = '通信が10秒を超えたため自動リセットしました。もう一度マイクを押してお話しください。';
-          resetToSearchMode(timeoutMsg);
-          speakText('時間がかかりすぎたためリセットしました。もう一度お話しください。', false);
+          resetToSearchMode('通信が10秒を超えたため自動リセットしました。');
+          speakText('時間がかかりすぎたためリセットしました。', false);
         } else {
           setStatus(statusPrefix + '（' + elapsedSec + '秒 / 10秒で自動リセット）');
         }
@@ -503,40 +658,279 @@
     function processVoiceCommand(text) {
       if (/キャンセル|やめます|戻ります/.test(text) && dialogState.mode !== 'SEARCH') {
         dialogState = { mode: 'SEARCH', step: 0, data: {} };
-        updateModeBadge('モード：5秒スポット検索');
+        updateModeBadge('モード：5秒即答検索');
         var msg = '操作をキャンセルしました。';
         setStatus(msg);
         speakText(msg, false);
         return;
       }
-      if (dialogState.mode === 'ADD_DRUG') {
-        handleAddDrugStep(text);
+      if (dialogState.mode === 'ADD_DRUG') { handleAddDrugStep(text); return; }
+      if (dialogState.mode === 'UPDATE_TANA') { handleUpdateTanaStep(text); return; }
+      if (/新しい薬|新規登録|薬を登録/.test(text)) { startAddDrugFlow(); return; }
+      if (/棚番を変え|棚を変え|棚変更|場所を変え/.test(text)) { startUpdateTanaFlow(text); return; }
+
+      // ★通信ゼロ・0.05秒の端末内即答検索★
+      if (localDrugs.length === 0) {
+        setStatus('薬品リストが未読込です。「🔄 リスト再読込」を押してください。');
         return;
       }
-      if (dialogState.mode === 'UPDATE_TANA') {
-        handleUpdateTanaStep(text);
-        return;
-      }
-      if (/新しい薬|新規登録|薬を登録/.test(text)) {
-        startAddDrugFlow();
-        return;
-      }
-      if (/棚番を変え|棚を変え|棚変更|場所を変え/.test(text)) {
-        startUpdateTanaFlow(text);
-        return;
+      var res = searchLocalDrugs(text);
+      renderSearchResults(res);
+      speakText(res.speech, false);
+    }
+
+    /**
+     * タブレット端末内（localDrugs）での0.05秒高速検索エンジン
+     */
+    function searchLocalDrugs(queryText) {
+      var cleanedQuery = cleanVoiceQueryNoise(queryText);
+      var normQuery = normalizeText(cleanedQuery);
+      var fuzzyQuery = toFuzzyBase(normQuery);
+
+      var queryTokens = normQuery.split(/\s+/).filter(Boolean);
+      var fuzzyTokens = fuzzyQuery.split(/\s+/).filter(Boolean);
+      var queryNumbers = normQuery.match(/\d+(\.\d+)?/g) || [];
+      var queryWordPart = fuzzyQuery.replace(/\d+(\.\d+)?/g, '').replace(/\s+/g, '');
+
+      var partnerKeywords = [];
+      BRAND_GENERIC_PAIRS.forEach(function(pair) {
+        var fBrand = toFuzzyBase(normalizeText(pair[0]));
+        var fGen   = toFuzzyBase(normalizeText(pair[1]));
+        if (queryWordPart.length >= 2) {
+          if (fBrand.indexOf(queryWordPart) !== -1 || queryWordPart.indexOf(fBrand) !== -1) partnerKeywords.push(fGen);
+          if (fGen.indexOf(queryWordPart) !== -1 || queryWordPart.indexOf(fGen) !== -1) partnerKeywords.push(fBrand);
+        }
+      });
+
+      var directMatches = [];
+      var fuzzyMatches = [];
+
+      for (var i = 0; i < localDrugs.length; i++) {
+        var d = localDrugs[i];
+        var score = 0;
+        var isPartnerHit = false;
+
+        if (queryTokens.length > 0 && queryTokens.every(function(t) { return d.normName.indexOf(t) !== -1; })) {
+          score = 95;
+        } else if (fuzzyTokens.length > 0 && fuzzyTokens.every(function(ft) { return d.fuzzyName.indexOf(ft) !== -1; })) {
+          score = 88;
+        } else if (partnerKeywords.length > 0 && partnerKeywords.some(function(kw) { return d.fuzzyName.indexOf(kw) !== -1; })) {
+          if (queryNumbers.length === 0 || queryNumbers.every(function(num) { return d.specNums.indexOf(num) !== -1; })) {
+            score = 85;
+            isPartnerHit = true;
+          }
+        } else if (queryWordPart.length >= 2) {
+          var drugWordPart = d.fuzzyName.replace(/\d+(\.\d+)?/g, '').replace(/\s+/g, '');
+          var sim = bigramSimilarity(queryWordPart, drugWordPart);
+          if (sim >= 0.55) {
+            score = Math.round(sim * 75) + (drugWordPart.charAt(0) === queryWordPart.charAt(0) ? 10 : 0);
+          }
+        }
+
+        if (score >= 55) {
+          if (queryNumbers.length > 0 && !isPartnerHit) {
+            if (queryNumbers.every(function(num) { return d.specNums.indexOf(num) !== -1; })) {
+              score += 15;
+            } else {
+              score -= 15;
+            }
+          }
+          var copy = Object.assign({}, d, { matchScore: score, isPartnerHit: isPartnerHit });
+          if (score >= 80) directMatches.push(copy);
+          else if (score >= 55) fuzzyMatches.push(copy);
+        }
       }
 
-      setStatus('「' + text + '」を検索中...');
-      callGasApi({ action: 'search', q: text }, '「' + text + '」を検索中', function(err, res) {
-        if (err) {
-          setStatus('通信エラー: ' + err.message);
-          return;
+      var matches = directMatches.length > 0 ? directMatches : fuzzyMatches;
+
+      // 1. 錠剤優先 → 2. 規格数値が低い順 → 3. カタカナ・ひらがな始まり優先
+      matches.sort(function(a, b) {
+        if (a.isTablet !== b.isTablet) return a.isTablet ? -1 : 1;
+        if (a.primarySpecNum !== b.primarySpecNum) return a.primarySpecNum - b.primarySpecNum;
+        if (a.startsWithKana !== b.startsWithKana) return a.startsWithKana ? -1 : 1;
+        if (a.isPartnerHit !== b.isPartnerHit) return a.isPartnerHit ? 1 : -1;
+        var bonusA = (a.tanaName ? 10 : 0) - (a.isStop ? 30 : 0);
+        var bonusB = (b.tanaName ? 10 : 0) - (b.isStop ? 30 : 0);
+        return (b.matchScore + bonusB) - (a.matchScore + bonusA);
+      });
+
+      if (matches.length === 0) {
+        return {
+          status: 'not_found',
+          query: queryText,
+          speech: '「' + queryText + '」に近い薬品が見つかりませんでした。',
+          results: []
+        };
+      }
+
+      var displayResults = matches.slice(0, 8).map(function(item) {
+        var pairInfo = '';
+        var relatedDrugs = findAccuratePairsLocal(item);
+
+        if (relatedDrugs.length > 0) {
+          if (item.isGeneric) {
+            var brand = relatedDrugs.find(function(r) { return !r.isGeneric; });
+            if (brand) {
+              pairInfo = '先発: ' + brand.name + '（' + (brand.tanaName || '未設定') + (brand.tanaNum ? ' ' + brand.tanaNum : '') + '）';
+            }
+          } else {
+            var generics = relatedDrugs.filter(function(r) { return r.isGeneric; });
+            var names = [];
+            generics.forEach(function(g) { if (names.indexOf(g.name) === -1) names.push(g.name); });
+            if (names.length > 0) pairInfo = '後発: ' + names.slice(0, 2).join(' / ');
+          }
         }
-        renderSearchResults(res);
-        speakText(res.speech, false);
+
+        return {
+          rowIndex: item.rowIndex,
+          name: item.name,
+          maker: item.maker,
+          typeLabel: item.isGeneric ? '後発品' : '先発品',
+          tanaName: item.tanaName || '未設定',
+          tanaNum: item.tanaNum || '-',
+          stock: item.stock,
+          pairInfo: pairInfo
+        };
+      });
+
+      var announceCount = Math.min(2, matches.length);
+      var speechParts = [];
+
+      for (var k = 0; k < announceCount; k++) {
+        var m = matches[k];
+        var kindWord = m.isGeneric ? '後発品' : '先発品';
+        var locText = '';
+        if (m.tanaName && m.tanaNum) {
+          locText = '棚、' + m.tanaName + 'の、' + formatTanaNumForSpeech(m.tanaNum) + 'です。';
+        } else if (m.tanaName) {
+          locText = '棚、' + m.tanaName + 'です。';
+        } else {
+          locText = '棚番号は未設定です。';
+        }
+        speechParts.push((k === 0 ? '' : '2つ目、') + cleanDrugNameForSpeech(m.name) + 'は、' + kindWord + '、' + locText);
+      }
+
+      var hasBrandInTop2 = matches.slice(0, announceCount).some(function(x) { return !x.isGeneric; });
+      var hasGenericInTop2 = matches.slice(0, announceCount).some(function(x) { return x.isGeneric; });
+      if (!hasBrandInTop2 || !hasGenericInTop2) {
+        var related = findAccuratePairsLocal(matches[0]);
+        if (related.length > 0) {
+          var p = related[0];
+          var pKind = p.isGeneric ? '後発品' : '先発品';
+          var pLoc = (p.tanaName && p.tanaNum) ? ('棚、' + p.tanaName + 'の' + formatTanaNumForSpeech(p.tanaNum)) : (p.tanaName ? ('棚、' + p.tanaName) : '棚未設定');
+          speechParts.push('なお、対応する' + pKind + 'は、' + cleanDrugNameForSpeech(p.name) + '、' + pLoc + 'です。');
+        }
+      }
+
+      if (matches.length > 2) {
+        speechParts.push('それ以外に、あと' + (matches.length - 2) + '件です。');
+      }
+
+      return {
+        status: 'ok',
+        query: queryText,
+        totalCount: matches.length,
+        speech: speechParts.join(' '),
+        results: displayResults
+      };
+    }
+
+    function findAccuratePairsLocal(targetItem) {
+      var targetNorm = targetItem.normName;
+      var targetSpecs = targetItem.specNums;
+      var partnerKeywords = [];
+
+      BRAND_GENERIC_PAIRS.forEach(function(pair) {
+        var normBrand = normalizeText(pair[0]);
+        var normGen   = normalizeText(pair[1]);
+        if (targetNorm.indexOf(normBrand) !== -1) partnerKeywords.push(normGen);
+        else if (targetNorm.indexOf(normGen) !== -1) partnerKeywords.push(normBrand);
+      });
+
+      return localDrugs.filter(function(other) {
+        if (other.name === targetItem.name || other.isStop) return false;
+        if (other.isGeneric === targetItem.isGeneric) return false;
+        if (targetSpecs.length > 0 && other.specNums.length > 0) {
+          if (!targetSpecs.some(function(num) { return other.specNums.indexOf(num) !== -1; })) return false;
+        }
+        if (partnerKeywords.length > 0 && partnerKeywords.some(function(kw) { return other.normName.indexOf(kw) !== -1; })) return true;
+        if (targetItem.tanaName && targetItem.tanaNum && other.tanaKey === targetItem.tanaKey) {
+          if (targetItem.tanaName !== 'Ｑ' && targetItem.tanaName !== 'Q') return true;
+        }
+        return false;
       });
     }
 
+    function extractSpecNumbers(name) {
+      var half = String(name).replace(/[！-～]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); });
+      return half.match(/\d+(\.\d+)?/g) || [];
+    }
+
+    function bigramSimilarity(str1, str2) {
+      if (!str1 || !str2) return 0;
+      if (str1.length < 2 || str2.length < 2) return str2.indexOf(str1) !== -1 ? 0.8 : 0;
+      var bigrams1 = new Set();
+      for (var i = 0; i < str1.length - 1; i++) bigrams1.add(str1.slice(i, i + 2));
+      var hit = 0;
+      for (var j = 0; j < str2.length - 1; j++) {
+        if (bigrams1.has(str2.slice(j, j + 2))) hit++;
+      }
+      return hit / bigrams1.size;
+    }
+
+    function cleanVoiceQueryNoise(str) {
+      var s = String(str).trim();
+      s = s.replace(/(の場所|はどこ|ってどこ|を探して|をください|お願いします|はどこにありますか|ありますか)[？?。．]*$/g, '');
+      VOICE_MISHEAR_MAP.forEach(function(pair) { s = s.replace(pair[0], pair[1]); });
+      s = s.replace(/五百/g, '500').replace(/四百/g, '400').replace(/三百/g, '300')
+           .replace(/二百/g, '200').replace(/百/g, '100')
+           .replace(/五十/g, '50').replace(/四十/g, '40').replace(/三十/g, '30')
+           .replace(/二十/g, '20').replace(/十/g, '10');
+      s = s.replace(/酸塩/g, 'サンエン').replace(/塩酸塩/g, 'エンサンエン')
+           .replace(/カリウム/g, 'K').replace(/カルシウム/g, 'CA').replace(/マグネシウム/g, 'MG');
+      return s.trim();
+    }
+
+    function normalizeText(str) {
+      var s = String(str)
+        .replace(/[！-～]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+        .replace(/ /g, ' ')
+        .replace(/[\u3041-\u3096]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) + 0x60); })
+        .toUpperCase();
+      s = s.replace(/ケイ/g, 'K').replace(/カリウム/g, 'K')
+           .replace(/マイクログラム/g, '').replace(/ミリグラム/g, '').replace(/ミリ/g, '')
+           .replace(/UG|MCG|MG/g, '')
+           .replace(/錠|カプセル|散|細粒|顆粒|軟膏|クリーム|点眼液|シロップ/g, ' ')
+           .replace(/(\D)(\d)/g, '$1 $2').replace(/(\d)(\D)/g, '$1 $2');
+      return s.replace(/\s+/g, ' ').trim();
+    }
+
+    function toFuzzyBase(str) {
+      var map = {
+        'ガ':'カ','ギ':'キ','グ':'ク','ゲ':'ケ','ゴ':'コ','ザ':'サ','ジ':'シ','ズ':'ス','ゼ':'セ','ゾ':'ソ',
+        'ダ':'タ','ヂ':'チ','ヅ':'ツ','デ':'テ','ド':'ト','バ':'ハ','ビ':'ヒ','ブ':'フ','ベ':'ヘ','ボ':'ホ',
+        'パ':'ハ','ピ':'ヒ','プ':'フ','ペ':'ヘ','ポ':'ホ','ヴ':'ウ','ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ',
+        'ッ':'ツ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ'
+      };
+      return String(str).replace(/ー/g, '').replace(/./g, function(ch) { return map[ch] || ch; });
+    }
+
+    function cleanDrugNameForSpeech(name) {
+      return String(name)
+        .replace(/[！-～]/g, function(ch) { return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0); })
+        .replace(/「(.+?)」/g, '、$1')
+        .replace(/Ｋ/gi, 'ケイ').replace(/ＯＤ/gi, 'オーディー')
+        .replace(/ｍｇ|mg/gi, 'ミリ').replace(/ｇ|g/gi, 'グラム').replace(/％|%/g, 'パーセント');
+    }
+
+    function formatTanaNumForSpeech(numStr) {
+      var s = String(numStr).trim();
+      if (/^\d+$/.test(s)) return s + '番';
+      if (s === '右' || s === '左') return s + '側';
+      return s;
+    }
+
+    // 新規薬品登録フロー
     function startAddDrugFlow() {
       dialogState = { mode: 'ADD_DRUG', step: 1, data: {} };
       updateModeBadge('モード：新規薬品登録');
@@ -550,63 +944,50 @@
       var d = dialogState.data;
 
       if (s === 1) {
-        d.name = text;
-        dialogState.step = 2;
+        d.name = text; dialogState.step = 2;
         var msg = '薬品名は、' + text + '。2つ目、メーカー名をお話しください。無ければ、なし、と言ってください。';
-        setStatus(msg);
-        speakText(msg, true);
+        setStatus(msg); speakText(msg, true);
       } else if (s === 2) {
-        d.maker = (text === 'なし' || text === '無し') ? '' : text;
-        dialogState.step = 3;
+        d.maker = (text === 'なし' || text === '無し') ? '' : text; dialogState.step = 3;
         var msg3 = '3つ目、区分は、内服、外用、その他、のどれですか？';
-        setStatus(msg3);
-        speakText(msg3, true);
+        setStatus(msg3); speakText(msg3, true);
       } else if (s === 3) {
         if (/外/.test(text)) d.usage = '外';
         else if (/他|その/.test(text)) d.usage = '他';
         else d.usage = '内';
         dialogState.step = 4;
         var msg4 = '区分は、' + d.usage + '。4つ目、登録する棚名をお話しください。';
-        setStatus(msg4);
-        speakText(msg4, true);
+        setStatus(msg4); speakText(msg4, true);
       } else if (s === 4) {
-        d.tanaName = text.replace(/棚/g, '').trim() || text;
-        dialogState.step = 5;
+        d.tanaName = text.replace(/棚/g, '').trim() || text; dialogState.step = 5;
         var msg5 = '棚名は、' + d.tanaName + '。5つ目、棚番をお話しください。無ければ、なし、と言ってください。';
-        setStatus(msg5);
-        speakText(msg5, true);
+        setStatus(msg5); speakText(msg5, true);
       } else if (s === 5) {
-        d.tanaNum = text;
-        dialogState.step = 6;
+        d.tanaNum = text; dialogState.step = 6;
         var confirmMsg = '確認します。' + d.name + '、棚、' + d.tanaName + 'の' + d.tanaNum + '。登録してよろしいですか？はい、か、いいえ、でお答えください。';
-        setStatus(confirmMsg);
-        speakText(confirmMsg, true);
+        setStatus(confirmMsg); speakText(confirmMsg, true);
       } else if (s === 6) {
         if (/はい|お願い|登録|オーケー|OK/.test(text)) {
           callGasApi({
-            action: 'add',
-            name: d.name,
-            maker: d.maker,
-            usage: d.usage,
-            tanaName: d.tanaName,
-            tanaNum: d.tanaNum
+            action: 'add', name: d.name, maker: d.maker, usage: d.usage, tanaName: d.tanaName, tanaNum: d.tanaNum
           }, 'スプレッドシートに登録中', function(err, res) {
             if (err) { setStatus('登録エラー: ' + err.message); return; }
             dialogState = { mode: 'SEARCH', step: 0, data: {} };
-            updateModeBadge('モード：5秒スポット検索');
+            updateModeBadge('モード：5秒即答検索');
             setStatus(res.speech);
             speakText(res.speech, false);
+            syncDrugDatabase(false);
           });
         } else {
           dialogState = { mode: 'SEARCH', step: 0, data: {} };
-          updateModeBadge('モード：5秒スポット検索');
+          updateModeBadge('モード：5秒即答検索');
           var cancelMsg = '登録を取り消しました。';
-          setStatus(cancelMsg);
-          speakText(cancelMsg, false);
+          setStatus(cancelMsg); speakText(cancelMsg, false);
         }
       }
     }
 
+    // 棚番変更フロー（端末内リストで対象薬を0.05秒特定 → GASへ書き込み）
     function startUpdateTanaFlow(text) {
       var drugQuery = text.replace(/の?棚番を変え.*|の?棚を変え.*|の?場所を変え.*|棚変更/g, '').trim();
       updateModeBadge('モード：棚番変更');
@@ -614,25 +995,22 @@
       if (!drugQuery) {
         dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
         var msg = '棚番を変更します。変えたい薬の名前をお話しください。';
-        setStatus(msg);
-        speakText(msg, true);
+        setStatus(msg); speakText(msg, true);
         return;
       }
 
-      callGasApi({ action: 'search', q: drugQuery }, '「' + drugQuery + '」を確認中', function(err, res) {
-        if (err || res.status !== 'ok' || res.results.length === 0) {
-          dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
-          var msg = drugQuery + 'が見つかりませんでした。もう一度薬の名前をお話しください。';
-          setStatus(msg);
-          speakText(msg, true);
-          return;
-        }
-        var target = res.results[0];
-        dialogState = { mode: 'UPDATE_TANA', step: 2, data: { target: target } };
-        var msg2 = target.name + 'の棚番を変更します。現在は棚、' + target.tanaName + 'の' + target.tanaNum + 'です。新しい棚名をお話しください。';
-        setStatus(msg2);
-        speakText(msg2, true);
-      });
+      var searchRes = searchLocalDrugs(drugQuery);
+      if (searchRes.status !== 'ok' || searchRes.results.length === 0) {
+        dialogState = { mode: 'UPDATE_TANA', step: 1, data: {} };
+        var msgNot = drugQuery + 'が見つかりませんでした。もう一度薬の名前をお話しください。';
+        setStatus(msgNot); speakText(msgNot, true);
+        return;
+      }
+
+      var target = searchRes.results[0];
+      dialogState = { mode: 'UPDATE_TANA', step: 2, data: { target: target } };
+      var msg2 = target.name + 'の棚番を変更します。現在は棚、' + target.tanaName + 'の' + target.tanaNum + 'です。新しい棚名をお話しください。';
+      setStatus(msg2); speakText(msg2, true);
     }
 
     function handleUpdateTanaStep(text) {
@@ -645,34 +1023,29 @@
         d.newTanaName = text.replace(/棚/g, '').trim() || text;
         dialogState.step = 3;
         var msg = '新しい棚名は、' + d.newTanaName + '。次に新しい棚番をお話しください。無ければ、なし、と言ってください。';
-        setStatus(msg);
-        speakText(msg, true);
+        setStatus(msg); speakText(msg, true);
       } else if (s === 3) {
         d.newTanaNum = text;
         dialogState.step = 4;
         var msg4 = d.target.name + 'を、棚、' + d.newTanaName + 'の' + d.newTanaNum + 'に変更してよろしいですか？はい、か、いいえ、でお答えください。';
-        setStatus(msg4);
-        speakText(msg4, true);
+        setStatus(msg4); speakText(msg4, true);
       } else if (s === 4) {
         if (/はい|お願い|変更|オーケー|OK/.test(text)) {
           callGasApi({
-            action: 'update',
-            rowIndex: d.target.rowIndex,
-            tanaName: d.newTanaName,
-            tanaNum: d.newTanaNum
+            action: 'update', rowIndex: d.target.rowIndex, tanaName: d.newTanaName, tanaNum: d.newTanaNum
           }, 'スプレッドシートを書き換え中', function(err, res) {
             if (err) { setStatus('更新エラー: ' + err.message); return; }
             dialogState = { mode: 'SEARCH', step: 0, data: {} };
-            updateModeBadge('モード：5秒スポット検索');
+            updateModeBadge('モード：5秒即答検索');
             setStatus(res.speech);
             speakText(res.speech, false);
+            syncDrugDatabase(false);
           });
         } else {
           dialogState = { mode: 'SEARCH', step: 0, data: {} };
-          updateModeBadge('モード：5秒スポット検索');
+          updateModeBadge('モード：5秒即答検索');
           var msgC = '棚番の変更をキャンセルしました。';
-          setStatus(msgC);
-          speakText(msgC, false);
+          setStatus(msgC); speakText(msgC, false);
         }
       }
     }
@@ -690,7 +1063,7 @@
       }
 
       guide.style.display = 'none';
-      setStatus('「' + res.query + '」の検索結果（全' + res.totalCount + '件）');
+      setStatus('「' + res.query + '」の検索結果（全' + res.totalCount + '件・即答検索）');
 
       for (var i = 0; i < res.results.length; i++) {
         var item = res.results[i];
@@ -736,9 +1109,7 @@
       uttr.onend = function() {
         isSpeaking = false;
         if (autoListenNext) {
-          setTimeout(function() {
-            startFiveSecListen();
-          }, 300);
+          setTimeout(function() { startFiveSecListen(); }, 300);
         }
       };
 
